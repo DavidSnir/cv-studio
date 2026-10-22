@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://127.0.0.1:*; img-src 'none'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+    <meta name="description" content="A local Markdown editor with a polished, print-ready CV preview." />
+    <title>CV Studio — Preview</title>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="app-header">
+        <a class="brand" href="./" aria-label="CV Studio home">
+          <span class="brand-mark" aria-hidden="true">cv<span>·</span></span>
+          <span>CV Studio<small>THE FINISHING ROOM</small></span>
+        </a>
+        <div class="header-actions">
+          <span class="privacy-note"><span class="status-dot" aria-hidden="true"></span>Local &amp; private</span>
+          <button id="open-file" class="button button-secondary" type="button" title="Open a document from this project's agent/resumes folder">Open Markdown</button>
+          <button id="export-pdf" class="button button-primary" type="button" disabled><span aria-hidden="true">↓</span> Export PDF</button>
+          <input id="file-input" type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden />
+        </div>
+      </header>
+
+      <main class="workspace">
+        <section class="editor-panel" aria-labelledby="editor-heading">
+          <div class="panel-heading">
+            <div><span class="eyebrow">01 / YOUR WORDS</span><h1 id="editor-heading">The source.</h1></div>
+            <div class="editor-actions"><button id="save-document" class="button button-secondary" type="button" title="Save edits to the opened file (Ctrl+S / Cmd+S)" disabled>Save as…</button><button id="save-markdown" class="text-button" type="button" disabled>Download .md <span aria-hidden="true">↗</span></button></div>
+          </div>
+          <div class="file-bar"><span class="file-icon" aria-hidden="true">M↓</span><span id="file-name">No CV selected</span><span id="edit-state">Choose a CV</span></div>
+          <div id="empty-editor" class="empty-editor">
+            <h2>Choose a CV to get started.</h2>
+            <p>Open a Markdown CV from <code>agent/resumes</code>, or browse other files. Nothing opens automatically.</p>
+            <button id="choose-cv" class="button button-primary" type="button">Choose a CV</button>
+          </div>
+          <div id="markdown-input"></div>
+          <div class="editor-footer"><span id="word-count">0 words</span><span>Styled Markdown · source stays editable</span></div>
+          <details class="markdown-help">
+            <summary id="editor-help">A small guide to good structure</summary>
+            <div><p><code># Name</code> for your name, <code>## Experience</code> for sections, <code>### Role</code> for entries, and <code>-</code> for bullets. Add contact details below your name.</p><p>Use <code>**bold**</code>, <code>*italic*</code>, and <code>[label](https://…)</code> for links. The editor styles your Markdown as you type while keeping its markers visible. Undo/redo works with your usual keyboard shortcuts. Images and raw HTML are not rendered.</p><button id="load-example" class="text-button" type="button">Load fictional example ↗</button></div>
+          </details>
+        </section>
+
+        <section class="preview-panel" aria-labelledby="preview-heading">
+          <div class="panel-heading">
+            <div><span class="eyebrow">02 / THE FIRST IMPRESSION</span><h2 id="preview-heading">Ready to stand out.</h2></div>
+            <span class="live-badge"><span class="status-dot" aria-hidden="true"></span>Live preview</span>
+          </div>
+          <div class="preview-toolbar">
+            <label>Style <select id="cv-style" aria-label="Style"><option value="editorial">Editorial</option><option value="modern">Modern</option></select></label>
+            <label>Spacing <select id="cv-density" aria-label="Spacing"><option value="standard">Standard</option><option value="compact">Compact</option></select></label>
+            <span class="paper-label">A4 · 210 × 297 mm</span>
+          </div>
+          <div id="preview-viewport" class="preview-viewport" tabindex="0" aria-label="CV preview, scroll to read">
+            <article id="resume" class="resume" data-style="editorial" data-density="standard" aria-label="Rendered CV"></article>
+          </div>
+          <div class="preview-footer"><span id="page-note">Text-based, selectable PDF</span><span>Made for your next chapter.</span></div>
+        </section>
+      </main>
+      <footer class="app-footer"><span id="status" role="status">Choose a CV to begin. Your document stays local; files change only when you Save.</span><span>PDF opens your browser’s print dialog.</span></footer>
+    </div>
+    <dialog id="resume-browser" class="resume-browser" aria-labelledby="resume-browser-heading">
+      <div class="browser-heading"><div><span class="eyebrow">PROJECT DOCUMENTS</span><h2 id="resume-browser-heading">Open Markdown</h2></div><button id="close-browser" class="text-button" type="button" aria-label="Close file browser">Close ×</button></div>
+      <div class="browser-path"><button id="browser-up" class="text-button" type="button" disabled>↑ Up</button><span id="browser-path">agent/resumes</span></div>
+      <p id="browser-message" role="status">Choose a Markdown document.</p>
+      <ul id="browser-entries" class="browser-entries" aria-label="Resume files and folders"></ul>
+      <div class="browser-footer"><span>Files change only when you click Save.</span><button id="browse-other-files" class="button button-secondary" type="button">Browse other files</button></div>
+    </dialog>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

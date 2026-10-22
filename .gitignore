@@ -1,0 +1,16 @@
+# Local JavaScript dependencies and build/test output
+node_modules/
+cv-preview/dist/
+cv-preview/playwright-report/
+cv-preview/test-results/
+
+# Personal documents used for local preview testing
+/cv-preview/.local/
+
+# Optional personal PDF exports (separate from versioned Markdown artifacts)
+/agent/exports/
+
+# Local environment files
+.env
+.env.*
+!.env.example

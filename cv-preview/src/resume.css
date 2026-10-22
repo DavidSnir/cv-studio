@@ -1,0 +1,48 @@
+/* The same content and typography are used on screen and in the printed PDF. */
+.resume {
+  --cv-accent: #294f49;
+  --cv-text: #283237;
+  --cv-muted: #5d696c;
+  --section-gap: 5.2mm;
+  --body-size: 10pt;
+  width: 210mm;
+  min-height: 297mm;
+  padding: 16mm;
+  background: white;
+  color: var(--cv-text);
+  font-family: 'Segoe UI', Arial, sans-serif;
+  font-size: var(--body-size);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.resume > :first-child { margin-top: 0; }
+.resume > :last-child { margin-bottom: 0; }
+.resume h1 { color: var(--cv-accent); font-family: Georgia, 'Times New Roman', serif; font-size: 30pt; line-height: 1.12; font-weight: 400; letter-spacing: -.8pt; margin: 0 0 3mm; }
+.resume h1 + p { color: var(--cv-accent); font-size: 11pt; margin-top: 0; }
+.resume h2 { font-size: 9pt; line-height: 1.4; color: var(--cv-accent); letter-spacing: 1.3pt; text-transform: uppercase; font-weight: 700; margin: var(--section-gap) 0 2.3mm; padding-bottom: 1.5mm; border-bottom: .25mm solid #cbd7d2; }
+.resume h3 { font-size: 10.3pt; line-height: 1.4; font-weight: 650; margin: 3mm 0 1mm; }
+.resume h4, .resume h5, .resume h6 { font-size: 10pt; margin: 3mm 0 1mm; }
+.resume p { margin: 0 0 2.4mm; }
+.resume h3 + p:has(> em:only-child) { color: var(--cv-muted); font-size: 9pt; margin-bottom: 1.8mm; }
+.resume h3 + p > em:only-child { font-style: normal; }
+.resume ul, .resume ol { padding-left: 4.5mm; margin: 1mm 0 2.5mm; }
+.resume li { margin: 0 0 1.1mm; padding-left: .6mm; }
+.resume li::marker { color: var(--cv-accent); }
+.resume li p { margin-bottom: 1mm; }
+.resume strong { font-weight: 650; }
+.resume a { color: var(--cv-accent); text-decoration: none; border-bottom: .2mm solid #b7c8c1; }
+.resume blockquote { margin: 3mm 0; border-left: .6mm solid #cbd7d2; padding-left: 3mm; color: var(--cv-muted); }
+.resume hr { border: 0; border-top: .25mm solid #cbd7d2; margin: 4mm 0; }
+.resume code { font-family: Consolas, monospace; font-size: .9em; }
+.resume pre { white-space: pre-wrap; background: #f5f6f5; padding: 2mm; }
+.resume table { border-collapse: collapse; width: 100%; margin: 3mm 0; font-size: .92em; }
+.resume th, .resume td { padding: 1.5mm; text-align: left; border-bottom: .2mm solid #dce1df; }
+.resume h1, .resume h2, .resume h3, .resume h4, .resume h5, .resume h6 { break-after: avoid; }
+.resume li, .resume tr { break-inside: avoid; }
+.resume p { orphans: 2; widows: 2; }
+.resume[data-style='modern'] { --cv-accent: #263f60; font-family: Arial, sans-serif; }
+.resume[data-style='modern'] h1 { font-family: Arial, sans-serif; font-size: 28pt; font-weight: 700; letter-spacing: -1.3pt; }
+.resume[data-style='modern'] h2 { border-bottom-color: #263f60; letter-spacing: .6pt; }
+.resume[data-density='compact'] { --body-size: 9.5pt; --section-gap: 4mm; line-height: 1.35; }
+.resume[data-density='compact'] li { margin-bottom: .8mm; }
+.resume[data-density='compact'] p { margin-bottom: 2mm; }
