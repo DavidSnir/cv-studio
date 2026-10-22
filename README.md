@@ -42,6 +42,8 @@ npm run dev
 
 Open the printed local URL and click **Open Markdown** to browse `agent/resumes/` by default (or **Browse other files** for a file elsewhere). Edit a selected `resume.md` alongside a styled A4 preview. **Save** (Ctrl+S / Cmd+S) writes back to that document; **Download .md** saves a separate copy. Saving explicitly edits the selected version in place; it does not create a new version or update the inventory or other artifacts. **Export PDF** opens the browser's print dialog; choose **Save as PDF**. See [setup, privacy, and printing notes](cv-preview/README.md).
 
+Switch to the **Inventory graph** tab to explore your inventory as category-colored dots connected by `related_ids` and `evidence_ids`. The Obsidian-style graph moves dynamically: drag dots and their neighbors react. Search, zoom, pan, and click entries to inspect their facts. This local view is read-only; switching back to **CV editor** preserves your unsaved edits. See [graph controls and privacy](cv-preview/README.md#inventory-graph).
+
 ### Export from the CLI or an agent
 
 After installing `cv-preview` dependencies, run from the project root:

@@ -3,6 +3,9 @@ import example from './example.md?raw';
 import { renderMarkdown } from './render.js';
 import { createMarkdownEditor } from './editor.js';
 import { saveDocument } from './save-document.js';
+import { initInventoryGraph } from './inventory-graph.js';
+
+initInventoryGraph();
 
 const editor = createMarkdownEditor({
   parent: document.querySelector('#markdown-input'),
@@ -32,6 +35,7 @@ function isDirty() {
 }
 
 function updateMeasurements() {
+  if (document.querySelector('#editor-workspace').hidden) return;
   // Zoom the entire A4 sheet, preserving its print typography on small screens.
   const scale = Math.min(1, Math.max(0.1, (viewport.clientWidth - 40) / (210 * 96 / 25.4)));
   resume.style.zoom = String(scale);
@@ -206,7 +210,7 @@ document.querySelector('#load-example').addEventListener('click', () => {
 });
 
 async function saveCurrentDocument() {
-  if (saving || browser.open) return;
+  if (saving || browser.open || !document.querySelector('#inventory-browser').hidden) return;
   if (!filename && !editor.value.trim()) {
     status.textContent = 'Choose a CV first, or paste your Markdown into the editor.';
     return;

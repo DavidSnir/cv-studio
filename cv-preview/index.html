@@ -15,6 +15,10 @@
           <span class="brand-mark" aria-hidden="true">cv<span>·</span></span>
           <span>CV Studio<small>THE FINISHING ROOM</small></span>
         </a>
+        <nav class="studio-tabs" role="tablist" aria-label="CV Studio workspace">
+          <button id="editor-tab" type="button" role="tab" aria-selected="true" aria-controls="editor-workspace">CV editor</button>
+          <button id="open-inventory" type="button" role="tab" aria-selected="false" aria-controls="inventory-browser" tabindex="-1">Inventory graph</button>
+        </nav>
         <div class="header-actions">
           <span class="privacy-note"><span class="status-dot" aria-hidden="true"></span>Local &amp; private</span>
           <button id="open-file" class="button button-secondary" type="button" title="Open a document from this project's agent/resumes folder">Open Markdown</button>
@@ -23,7 +27,7 @@
         </div>
       </header>
 
-      <main class="workspace">
+      <main id="editor-workspace" class="workspace" role="tabpanel" aria-labelledby="editor-tab">
         <section class="editor-panel" aria-labelledby="editor-heading">
           <div class="panel-heading">
             <div><span class="eyebrow">01 / YOUR WORDS</span><h1 id="editor-heading">The source.</h1></div>
@@ -59,6 +63,24 @@
           <div class="preview-footer"><span id="page-note">Text-based, selectable PDF</span><span>Made for your next chapter.</span></div>
         </section>
       </main>
+      <section id="inventory-browser" class="inventory-browser" role="tabpanel" aria-labelledby="open-inventory" hidden>
+        <div class="browser-heading"><div><span class="eyebrow">YOUR CONNECTED INVENTORY</span><h2 id="inventory-heading">Every fact has a place.</h2></div><span class="live-badge">Read-only · force-directed graph</span></div>
+        <div class="inventory-toolbar">
+          <label class="inventory-search">Find an entry <input id="inventory-search" type="search" placeholder="Name, ID, or category" /></label>
+          <label><input id="inventory-private" type="checkbox" /> Show private entries</label>
+          <button id="inventory-refresh" class="button button-secondary" type="button">Reload inventory</button>
+          <div class="inventory-zoom"><button id="inventory-zoom-out" class="button button-secondary" type="button" aria-label="Zoom out">−</button><button id="inventory-fit" class="button button-secondary" type="button">Fit graph</button><button id="inventory-zoom-in" class="button button-secondary" type="button" aria-label="Zoom in">+</button></div>
+        </div>
+        <p id="inventory-status" role="status"></p>
+        <div class="inventory-layout">
+          <div class="inventory-canvas"><svg id="inventory-graph" role="group" aria-label="Inventory entries and ID connections"></svg></div>
+          <aside id="inventory-details" class="inventory-details" aria-label="Selected inventory entry"></aside>
+        </div>
+        <div id="inventory-categories" class="inventory-categories" aria-label="Category colors"></div>
+        <div class="inventory-legend"><span class="legend-related">Dashed → association</span><span class="legend-evidence">Solid → evidence reference</span><span>Drag dots to move them; drag the background to pan. Scroll or use + / − to zoom. Links do not verify claims.</span></div>
+        <details id="inventory-issues" class="inventory-issues" hidden><summary>Inventory issues</summary><ul></ul></details>
+        <div class="browser-footer"><span>Read-only · agent/inventory · profile contacts excluded · nothing is saved or uploaded.</span></div>
+      </section>
       <footer class="app-footer"><span id="status" role="status">Choose a CV to begin. Your document stays local; files change only when you Save.</span><span>PDF opens your browser’s print dialog.</span></footer>
     </div>
     <dialog id="resume-browser" class="resume-browser" aria-labelledby="resume-browser-heading">
