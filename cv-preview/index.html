@@ -16,11 +16,12 @@
           <span>CV Studio<small>THE FINISHING ROOM</small></span>
         </a>
         <nav class="studio-tabs" role="tablist" aria-label="CV Studio workspace">
-          <button id="editor-tab" type="button" role="tab" aria-selected="true" aria-controls="editor-workspace">CV editor</button>
-          <button id="open-inventory" type="button" role="tab" aria-selected="false" aria-controls="inventory-browser" tabindex="-1">Inventory graph</button>
+          <button id="editor-tab" type="button" role="tab" data-workspace="editor" aria-selected="true" aria-controls="editor-workspace">CV editor</button>
+          <button id="open-inventory" type="button" role="tab" data-workspace="inventory" aria-selected="false" aria-controls="inventory-browser" tabindex="-1">Inventory graph</button>
+          <button id="job-search-tab" type="button" role="tab" data-workspace="jobs" aria-selected="false" aria-controls="job-search" tabindex="-1">Job search</button>
         </nav>
         <div class="header-actions">
-          <span class="privacy-note"><span class="status-dot" aria-hidden="true"></span>Local &amp; private</span>
+          <span class="privacy-note"><span class="status-dot" aria-hidden="true"></span><span id="privacy-copy">Local &amp; private</span></span>
           <button id="open-file" class="button button-secondary" type="button" title="Open a document from this project's agent/resumes folder">Open Markdown</button>
           <button id="export-pdf" class="button button-primary" type="button" disabled><span aria-hidden="true">↓</span> Export PDF</button>
           <input id="file-input" type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden />
@@ -55,6 +56,7 @@
           <div class="preview-toolbar">
             <label>Style <select id="cv-style" aria-label="Style"><option value="editorial">Editorial</option><option value="modern">Modern</option></select></label>
             <label>Spacing <select id="cv-density" aria-label="Spacing"><option value="standard">Standard</option><option value="compact">Compact</option></select></label>
+            <label>Direction <select id="cv-direction" aria-label="Direction"><option value="auto">Auto</option><option value="ltr">LTR</option><option value="rtl">RTL</option></select></label>
             <span class="paper-label">A4 · 210 × 297 mm</span>
           </div>
           <div id="preview-viewport" class="preview-viewport" tabindex="0" aria-label="CV preview, scroll to read">
@@ -80,6 +82,62 @@
         <div class="inventory-legend"><span class="legend-related">Dashed → association</span><span class="legend-evidence">Solid → evidence reference</span><span>Drag dots to move them; drag the background to pan. Scroll or use + / − to zoom. Links do not verify claims.</span></div>
         <details id="inventory-issues" class="inventory-issues" hidden><summary>Inventory issues</summary><ul></ul></details>
         <div class="browser-footer"><span>Read-only · agent/inventory · profile contacts excluded · nothing is saved or uploaded.</span></div>
+      </section>
+      <section id="job-search" class="job-search" role="tabpanel" aria-labelledby="job-search-tab" hidden>
+        <div class="js-heading"><div><span class="eyebrow">A CLEARER NEXT STEP</span><h1>Find your next role.</h1><p>Search public Comeet postings through Serper. Read and save the results here.</p></div><span id="job-backend" class="js-badge">Not connected</span></div>
+        <p id="job-connection-status" class="js-note" role="status" aria-live="polite">Open this tab to load saved jobs. No paid search runs automatically.</p>
+        <form id="job-discovery-form" class="js-discovery-form" role="search" aria-label="Discover Comeet jobs">
+          <fieldset id="job-discovery-fields">
+            <legend class="js-sr-only">Credit-using public job discovery</legend>
+            <label class="js-keywords">Job keywords<input name="keywords" type="search" maxlength="500" required placeholder="e.g. Junior DevOps" /></label>
+            <label>Country target<input name="country" type="text" value="il" pattern="[a-zA-Z]{2}" maxlength="2" required title="Two-letter Google country target, e.g. il" /></label>
+            <label>Pages per query<select name="pages" aria-label="Pages per query"><option value="1">1 page</option><option value="2">2 pages</option><option value="3">3 pages</option></select></label>
+            <label>Serper request limit<input name="max_requests" type="number" min="1" max="18" step="1" value="6" required /></label>
+            <button id="job-discover" type="submit" class="button button-primary" disabled>Search Comeet →</button>
+          </fieldset>
+        </form>
+        <p class="js-note">Clicking Search approves up to <strong id="job-credit-limit">6</strong> Serper request attempts, including retries, plus public Comeet retrieval. Requests may use API credits. Your key stays on the local server; CVs and inventory are not sent. Country targeting is not a job-location filter. No applications are submitted.</p>
+        <p id="job-search-status" class="js-note" role="status" aria-live="polite"></p>
+        <section id="job-run" class="js-report" aria-label="Latest search report" hidden>
+          <h2 id="job-run-title">Latest search</h2><p id="job-run-summary"></p>
+          <details><summary>Queries, source failures, and limits</summary><div id="job-run-coverage"></div></details>
+        </section>
+        <div class="js-list-heading"><div class="js-modes" role="group" aria-label="Job results view"><button id="job-show-latest" type="button" aria-pressed="false" disabled>Latest search</button><button id="job-show-saved" type="button" aria-pressed="true">Saved jobs · no credits</button></div><button id="job-reload" type="button" class="text-button">Reload saved jobs</button></div>
+        <form id="job-saved-filters" class="js-filters" role="search" aria-label="Filter saved jobs">
+          <label>Saved keywords<input name="query" type="search" maxlength="500" placeholder="Keywords in title or description" /></label>
+          <label>Company<input name="company" type="text" maxlength="500" /></label>
+          <label>Saved location<input name="location" type="text" maxlength="500" placeholder="e.g. Israel" /></label>
+          <label>Seniority<select name="seniority" aria-label="Seniority"><option value="">Any / unknown included</option><option value="Junior">Junior</option><option value="Mid">Mid</option><option value="Senior">Senior</option></select></label>
+          <label>Saved sort<select name="sort" aria-label="Saved sort"><option value="last_seen">Last seen</option><option value="first_seen">First seen</option></select></label>
+          <button class="button button-secondary" type="submit">Filter saved jobs</button>
+        </form>
+        <div class="js-list-summary"><h2 id="job-results-title">Saved opportunities</h2><span>Postings are unverified unless explicitly confirmed. Coverage is never exhaustive.</span></div>
+        <div class="js-layout"><div><div id="job-results" class="js-results" aria-label="Job results list"></div><nav id="job-pagination" class="js-pagination" aria-label="Saved jobs pagination"><button id="job-previous" class="button button-secondary" type="button" disabled>← Previous</button><span id="job-page">Page 1</span><button id="job-next" class="button button-secondary" type="button" disabled>Next →</button></nav></div><aside id="job-detail" class="js-detail" aria-label="Selected job details"><h2>A closer look.</h2><p>Select a job to read its description, requirements, and source links.</p></aside></div>
+        <p class="js-note">Saved in the same SQLite database as the standalone Job Hub CLI. Searching never uploads a CV or submits an application.</p>
+        <section id="job-application" class="ja-panel" aria-labelledby="application-heading">
+          <h2 id="application-heading">Apply through Comeet.</h2>
+          <p class="js-note">A separate browser reads the real application form. Enter answers here, choose an existing PDF (up to 5 MB), then review and explicitly approve upload and submission. No inventory or editor document is read. Complete any verification manually; no automatic resubmission.</p>
+          <form id="application-start" class="ja-start">
+            <label>Comeet posting URL<input name="url" type="url" required maxlength="2000" placeholder="https://www.comeet.com/jobs/…" /></label>
+            <button class="button button-secondary" type="submit">Load application form</button>
+          </form>
+          <p id="application-status" class="js-note" role="status" aria-live="polite">No application browser is opened automatically.</p>
+          <div id="application-workspace" hidden>
+            <h3 id="application-target"></h3>
+            <p><a id="application-posting" target="_blank" rel="noopener noreferrer">Open posting manually ↗</a></p>
+            <form id="application-form">
+              <fieldset id="application-fields" class="ja-fields"></fieldset>
+              <div class="ja-actions"><button id="application-review-button" class="button button-secondary" type="submit">Review application</button></div>
+            </form>
+            <section id="application-review" class="ja-review" aria-label="Application review" hidden>
+              <h3 tabindex="-1">Review before sending.</h3>
+              <div id="application-review-values"></div>
+              <label class="ja-choice"><input id="application-approved" type="checkbox" /> I approve sending these exact answers and this PDF to the employer through Comeet, including the consent choices shown above.</label>
+              <div class="ja-actions"><button id="application-submit" class="button button-primary" type="button" disabled>Submit application</button></div>
+            </section>
+            <div class="ja-actions"><button id="application-check" class="button button-secondary" type="button">Check application status</button><button id="application-close" class="text-button" type="button">Close application</button></div>
+          </div>
+        </section>
       </section>
       <footer class="app-footer"><span id="status" role="status">Choose a CV to begin. Your document stays local; files change only when you Save.</span><span>PDF opens your browser’s print dialog.</span></footer>
     </div>

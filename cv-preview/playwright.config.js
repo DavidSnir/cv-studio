@@ -2,7 +2,7 @@ import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: './tests',
-  testMatch: '**/{app,inventory}.spec.js',
+  testMatch: '**/{app,inventory,job-search,job-application}.spec.js',
   fullyParallel: true,
   use: {
     baseURL: 'http://127.0.0.1:4173',

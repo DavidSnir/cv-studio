@@ -6,7 +6,7 @@ The resume agent remains a file-based workflow with no additional model API inte
 
 ## Two workspaces
 
-- **Develop here:** Root `AGENTS.md` and `.opencode/skills/cv-studio-dev/` guide changes to the project. See [development notes](docs/development.md).
+- **Develop here:** Root `AGENTS.md` and `.opencode/skills/cv-studio-dev/` guide changes to the project. See [CV Preview setup and checks](cv-preview/README.md) for application development.
 - **Run in `agent/`:** Its own `AGENTS.md` and `.opencode/skills/cv-studio-run/` guide inventory collection and resume generation. See the [agent instructions](agent/README.md).
 
 Start a new OpenCode session from the appropriate directory. Parent instructions remain applicable; the instructions explicitly distinguish development from runtime tasks.
@@ -53,6 +53,17 @@ node cv-preview/bin/cv-to-pdf.js "path/to/resume.md" --output "agent/exports/res
 ```
 
 This uses the same CV renderer and print styles, without a running editor or print dialog. It preserves the Markdown input and refuses to overwrite an existing PDF unless `--overwrite` is supplied. See [CLI setup and options](cv-preview/README.md#command-line-pdf-export).
+
+## Job discovery
+
+Job discovery uses a fresh [Serper + Comeet backend and CLI](job-hub/README.md), with a
+[Job search tab in CV Preview](cv-preview/README.md#job-search). Searches run only when explicitly
+requested; saved results use SQLite. It does not read career inventory or resumes or submit applications.
+
+For applications, CV Preview provides a separate [Comeet form flow](cv-preview/README.md#comeet-applications):
+load a posting, enter answers, select an existing PDF, review, and explicitly approve upload/submission.
+Verification is manual and uncertain submissions are never automatically retried. The search backend
+and CLI remain read-only toward employers.
 
 ## Research
 

@@ -50,8 +50,8 @@ body[data-workspace="inventory"] .app-footer { display: none; }
 .inventory-issues summary { cursor: pointer; }
 .inventory-issues ul { max-height: 150px; overflow: auto; overflow-wrap: anywhere; line-height: 1.7; }
 @media (max-width: 720px) {
-  .studio-tabs { order: 3; width: 100%; }
-  .studio-tabs button { flex: 1; }
+  .studio-tabs { order: 3; width: 100%; min-width: 0; }
+  .studio-tabs button { flex: 1; min-width: 0; padding: 10px 8px; font-size: 11px; }
   .inventory-browser { overflow: visible; }
   .inventory-toolbar { padding-inline: 16px; gap: 10px; }
   .inventory-browser .browser-heading { flex-wrap: wrap; gap: 12px; }

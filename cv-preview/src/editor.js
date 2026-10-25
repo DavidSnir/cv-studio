@@ -1,4 +1,4 @@
-import { EditorState } from '@codemirror/state';
+import { Compartment, EditorState } from '@codemirror/state';
 import { EditorView, keymap, placeholder } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, redo } from '@codemirror/commands';
 import { markdownLanguage, markdownKeymap } from '@codemirror/lang-markdown';
@@ -22,6 +22,8 @@ const markdownStyles = HighlightStyle.define([
 
 // Style the source itself: no HTML execution or Markdown-to-text round trips.
 export function createMarkdownEditor({ parent, text, onChange }) {
+  const directionConfig = new Compartment();
+  let direction = 'auto';
   const extensions = [
     markdownLanguage,
     syntaxHighlighting(markdownStyles),
@@ -45,13 +47,17 @@ export function createMarkdownEditor({ parent, text, onChange }) {
   function createState(source) {
     return EditorState.create({
       doc: source,
-      extensions: [extensions, EditorState.lineSeparator.of(source.includes('\r\n') ? '\r\n' : '\n')],
+      extensions: [extensions, directionConfig.of(EditorView.contentAttributes.of({ dir: direction })), EditorState.lineSeparator.of(source.includes('\r\n') ? '\r\n' : '\n')],
     });
   }
 
   const view = new EditorView({ parent, state: createState(text) });
   return {
     get value() { return view.state.sliceDoc(); },
+    setDirection(value) {
+      direction = value;
+      view.dispatch({ effects: directionConfig.reconfigure(EditorView.contentAttributes.of({ dir: direction })) });
+    },
     setDocument(source) {
       // Opening a file starts fresh history, so Undo cannot restore another document.
       view.setState(createState(source));

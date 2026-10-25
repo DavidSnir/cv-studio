@@ -51,7 +51,7 @@ button, a, select, summary, textarea, [tabindex] { outline-offset: 4px; }
 #markdown-input { flex: 1; display: flex; min-height: 120px; min-width: 0; width: 100%; overflow: hidden; }
 #markdown-input .cm-editor { flex: 1; min-height: 0; min-width: 0; background: transparent; color: #43524c; font-family: 'Segoe UI', system-ui, sans-serif; font-size: 14px; line-height: 1.8; }
 #markdown-input .cm-scroller { overflow: auto; font-family: inherit; }
-#markdown-input .cm-content { padding: 24px 28px; caret-color: #255a50; }
+#markdown-input .cm-content { padding: 24px 28px; caret-color: #255a50; text-align: start; }
 #markdown-input .cm-line { padding: 0; }
 #markdown-input .cm-focused { outline: 2px solid #267e70; outline-offset: -3px; }
 #markdown-input .cm-placeholder { color: #87918a; font-style: italic; }
@@ -77,7 +77,7 @@ button, a, select, summary, textarea, [tabindex] { outline-offset: 4px; }
 .markdown-help code { background: #ecefe7; border-radius: 3px; padding: 2px 3px; }
 .preview-panel { background: #eeefe9; }
 .live-badge { font-size: 10px; color: #536c59; border: 1px solid #ced8ca; border-radius: 20px; padding: 6px 10px; white-space: nowrap; }
-.preview-toolbar { min-height: 46px; display: flex; align-items: center; gap: 18px; padding: 8px 28px; border-block: 1px solid #dce0d5; font-size: 10px; color: #657362; }
+.preview-toolbar { min-height: 46px; display: flex; flex-wrap: wrap; align-items: center; gap: 18px; padding: 8px 28px; border-block: 1px solid #dce0d5; font-size: 10px; color: #657362; }
 .preview-toolbar label { display: flex; align-items: center; gap: 6px; }
 .preview-toolbar select { border: 0; border-bottom: 1px solid #bbc6b6; padding: 3px 12px 3px 2px; background: transparent; color: #334d3b; font-size: 11px; border-radius: 0; }
 .paper-label { margin-left: auto; white-space: nowrap; font-size: 9px; }

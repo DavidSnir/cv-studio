@@ -28,6 +28,7 @@ test('uses an in-app tab, loads only on request, and preserves both workspaces',
   let reads = 0;
   page.on('request', (request) => { if (request.url().endsWith('/__cv-preview/inventory')) reads += 1; });
   await page.goto('/');
+  await expect(page.getByRole('tab', { name: 'Job Hub', exact: true })).toHaveCount(0);
   await page.getByLabel('Resume Markdown', { exact: true }).fill('# Unsaved Example');
   expect(reads).toBe(0);
   await open(page);

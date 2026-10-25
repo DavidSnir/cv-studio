@@ -1,0 +1,215 @@
+"""Fixed JSON-over-stdio interface for CV Preview; no CLI execution or candidate-file access."""
+
+import json
+import re
+import sqlite3
+import sys
+from contextlib import closing
+
+import httpx
+
+from job_hub.adapters.comeet import ComeetAdapter
+from job_hub.config import Settings
+from job_hub.database import Database
+from job_hub.discovery import Discovery
+from job_hub.models import DiscoveryError
+from job_hub.search.serper import SerperSearchClient
+from job_hub.web import PublicFetcher
+
+
+class PreviewError(Exception):
+    def __init__(self, status, code, message):
+        self.status, self.code, self.message = status, code, message
+        super().__init__(message)
+
+
+def validate(operation, payload):
+    allowed = {
+        "status": set(),
+        "saved": {"query", "company", "location", "seniority", "sort", "page"},
+        "detail": {"identity"},
+        "remove": {"identity", "removal_approved"},
+        "search": {"keywords", "country", "pages", "max_requests", "search_approved"},
+    }
+    if (
+        not isinstance(operation, str)
+        or operation not in allowed
+        or not isinstance(payload, dict)
+        or payload.keys() - allowed[operation]
+    ):
+        raise PreviewError(400, "invalid_request", "Unsupported job-search operation or option.")
+    for name in ("query", "company", "location", "keywords"):
+        if name in payload and (not isinstance(payload[name], str) or len(payload[name]) > 500):
+            raise PreviewError(400, "invalid_input", "Use text fields of at most 500 characters.")
+    if operation in {"detail", "remove"} and not re.fullmatch(
+        r"[a-f0-9]{64}", str(payload.get("identity", ""))
+    ):
+        raise PreviewError(400, "invalid_identity", "Select a saved job from the list.")
+    if operation == "remove" and payload.get("removal_approved") is not True:
+        raise PreviewError(400, "approval_required", "Confirm removal of this saved opportunity.")
+    if operation == "saved":
+        sort, seniority = payload.get("sort", "last_seen"), payload.get("seniority", "")
+        if (
+            not isinstance(sort, str)
+            or sort not in {"first_seen", "last_seen"}
+            or not isinstance(seniority, str)
+            or seniority not in {"", "Junior", "Mid", "Senior"}
+        ):
+            raise PreviewError(400, "invalid_filter", "Choose an available filter or sort order.")
+        if type(payload.get("page", 1)) is not int or not 1 <= payload.get("page", 1) <= 100_000:
+            raise PreviewError(400, "invalid_page", "Choose a valid saved-results page.")
+    if operation == "search":
+        if payload.get("search_approved") is not True:
+            raise PreviewError(
+                400, "approval_required", "Approve this credit-using public search first."
+            )
+        if not payload.get("keywords", "").strip():
+            raise PreviewError(400, "keywords_required", "Enter job keywords.")
+        country = payload.get("country", "il")
+        if not isinstance(country, str) or not re.fullmatch("[a-zA-Z]{2}", country):
+            raise PreviewError(
+                400, "invalid_country", "Use a two-letter country target such as il."
+            )
+        for name, default, maximum in (("pages", 1, 3), ("max_requests", 6, 18)):
+            value = payload.get(name, default)
+            if type(value) is not int or not 1 <= value <= maximum:
+                raise PreviewError(
+                    400, "invalid_limit", "Choose 1–3 pages and 1–18 request attempts."
+                )
+
+
+def listing(job):
+    fields = (
+        "identity",
+        "source",
+        "title",
+        "company",
+        "location",
+        "seniority",
+        "remote_type",
+        "employment_type",
+        "job_url",
+        "apply_url",
+        "status",
+        "first_seen",
+        "last_seen",
+        "extraction_method",
+    )
+    return {
+        **{key: job.get(key) for key in fields},
+        "description_available": bool(job.get("description")),
+    }
+
+
+def dispatch(operation, payload, settings):
+    validate(operation, payload)
+    if operation == "status":
+        return {"has_api_key": bool(settings.api_key), "source": "comeet", "storage": "sqlite"}
+    if operation == "search" and not settings.api_key:
+        raise PreviewError(
+            503, "key_missing", "Set SERPER_API_KEY locally in job-hub/.env, then retry."
+        )
+    if operation in {"saved", "detail", "remove"} and not settings.database.exists():
+        if operation in {"detail", "remove"}:
+            raise PreviewError(404, "job_not_found", "This job is no longer in the saved database.")
+        return {"jobs": [], "total": 0, "page": payload.get("page", 1), "page_size": 20}
+    with closing(Database(settings.database)) as database:
+        if operation == "saved":
+            return database.job_page(source="comeet", **payload)
+        if operation == "remove":
+            if not database.remove_job(payload["identity"], source="comeet"):
+                raise PreviewError(
+                    404, "job_not_found", "This job is no longer in the saved database."
+                )
+            return {"removed": True, "identity": payload["identity"]}
+        if operation == "detail":
+            rows = database.jobs(identity=payload["identity"], source="comeet")
+            if not rows:
+                raise PreviewError(
+                    404, "job_not_found", "This job is no longer in the saved database."
+                )
+            return rows[0]
+        adapter = ComeetAdapter(settings.query_templates)
+        with (
+            httpx.Client(trust_env=False) as source_http,
+            httpx.Client(trust_env=False) as search_http,
+        ):
+            fetcher = PublicFetcher(
+                source_http,
+                adapter.allowed_hosts,
+                interval=settings.fetch_interval,
+                max_requests=100,
+            )
+            search = SerperSearchClient(
+                settings.api_key,
+                search_http,
+                max_requests=payload.get("max_requests", 6),
+                interval=settings.search_interval,
+            )
+            result = Discovery(database, fetcher, adapter, max_jobs=50, max_boards=5).search(
+                search,
+                payload["keywords"],
+                country=payload.get("country", "il").lower(),
+                language=settings.language,
+                pages=payload.get("pages", 1),
+                max_results=30,
+            )
+            return {
+                "summary": result["summary"],
+                "jobs": [listing(job) for job in result["jobs"]],
+                "failures": result["failures"],
+            }
+
+
+def main():
+    try:
+        raw = sys.stdin.buffer.read(8001)
+        if len(raw) > 8000:
+            raise PreviewError(
+                413, "request_too_large", "Job-search options exceed the size limit."
+            )
+        request = json.loads(raw)
+        if not isinstance(request, dict) or set(request) != {"operation", "payload"}:
+            raise PreviewError(400, "invalid_request", "Send a job-search request.")
+        # Validate before reading settings or opening the database/network.
+        validate(request["operation"], request["payload"])
+        data = dispatch(request["operation"], request["payload"], Settings.from_env())
+        result = {"ok": True, "data": data}
+    except PreviewError as error:
+        result = {"ok": False, "status": error.status, "code": error.code, "error": error.message}
+    except DiscoveryError as error:
+        messages = {
+            "unrelated_or_unsupported_database_choose_a_new_file": (
+                "The configured file is not a compatible Job Hub database."
+            ),
+            "invalid_environment_configuration": "Check the local Job Hub configuration.",
+            "invalid_query_templates": "Check the local Job Hub query templates.",
+        }
+        result = {
+            "ok": False,
+            "status": 503,
+            "code": "backend_configuration",
+            "error": messages.get(
+                str(error), "Job discovery could not start. Check local settings."
+            ),
+        }
+    except (ValueError, TypeError, OSError, sqlite3.Error):
+        result = {
+            "ok": False,
+            "status": 503,
+            "code": "backend_unavailable",
+            "error": "Job search is unavailable. Check the local SQLite/database setup.",
+        }
+    except Exception:
+        # Never expose raw exceptions, stderr, request headers, API keys, or candidate data.
+        result = {
+            "ok": False,
+            "status": 500,
+            "code": "search_failed",
+            "error": "Search ended without a final report. Reload saved jobs before retrying.",
+        }
+    print(json.dumps(result, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,11 +1,17 @@
 import './styles.css';
 import example from './example.md?raw';
-import { renderMarkdown } from './render.js';
+import { renderResume } from './render.js';
 import { createMarkdownEditor } from './editor.js';
 import { saveDocument } from './save-document.js';
 import { initInventoryGraph } from './inventory-graph.js';
+import { initWorkspaceTabs } from './workspace-tabs.js';
+import { initJobSearch } from './job-search.js';
+import { initJobApplication } from './job-application.js';
 
 initInventoryGraph();
+initJobSearch();
+initJobApplication();
+initWorkspaceTabs();
 
 const editor = createMarkdownEditor({
   parent: document.querySelector('#markdown-input'),
@@ -48,7 +54,7 @@ function updateMeasurements() {
 function render() {
   const hasText = Boolean(editor.value.trim());
   const emptyStart = !filename && !hasText;
-  resume.replaceChildren(renderMarkdown(editor.value));
+  renderResume(resume, editor.value, { direction: document.querySelector('#cv-direction').value });
   resume.classList.toggle('is-empty', !hasText);
   document.querySelector('#empty-editor').hidden = !emptyStart;
   document.querySelector('#file-name').textContent = filename || (hasText ? 'untitled-cv.md' : 'No CV selected');
@@ -210,7 +216,7 @@ document.querySelector('#load-example').addEventListener('click', () => {
 });
 
 async function saveCurrentDocument() {
-  if (saving || browser.open || !document.querySelector('#inventory-browser').hidden) return;
+  if (saving || browser.open || document.querySelector('#editor-workspace').hidden) return;
   if (!filename && !editor.value.trim()) {
     status.textContent = 'Choose a CV first, or paste your Markdown into the editor.';
     return;
@@ -265,6 +271,21 @@ document.querySelector('#cv-density').addEventListener('change', (event) => {
   resume.dataset.density = event.target.value;
   updateMeasurements();
 });
+document.querySelector('#cv-direction').addEventListener('change', (event) => {
+  editor.setDirection(event.target.value);
+  render();
+});
+
+function pdfTitle() {
+  const clean = (text) => (text || '').replace(/[<>:"/\\|?*\u0000-\u001f\u007f]/g, ' ').replace(/\s+/gu, ' ').trim().replace(/[. ]+$/u, '');
+  const name = clean(resume.querySelector('h1')?.textContent);
+  const basename = (filename || '').replace(/\.(md|markdown|txt)$/i, '');
+  // Project paths are relative to agent/resumes/<company-role>/v<N>/resume.md.
+  const application = documentSource?.kind === 'project' && documentSource.path.includes('/')
+    ? documentSource.path.split('/')[0]
+    : /^(resume|cv|untitled-cv|example)$/i.test(basename) ? '' : basename;
+  return clean([clean(application), name].filter(Boolean).join(' - ') || 'Resume').slice(0, 180).replace(/[. ]+$/u, '');
+}
 
 document.querySelector('#export-pdf').addEventListener('click', () => {
   status.textContent = 'Choose “Save as PDF”, A4 paper, 100% scale, and turn off headers and footers. Review all pages before saving.';
@@ -272,8 +293,7 @@ document.querySelector('#export-pdf').addEventListener('click', () => {
 });
 window.addEventListener('beforeprint', () => {
   printTitle = document.title;
-  const name = resume.querySelector('h1')?.textContent?.trim();
-  document.title = name ? `${name} — CV` : 'Resume';
+  document.title = pdfTitle();
 });
 window.addEventListener('afterprint', () => {
   document.title = printTitle;
@@ -286,4 +306,5 @@ window.addEventListener('beforeunload', (event) => {
 });
 
 new ResizeObserver(updateMeasurements).observe(viewport);
+window.addEventListener('studio:workspace', () => requestAnimationFrame(updateMeasurements));
 render();

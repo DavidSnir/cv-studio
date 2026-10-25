@@ -25,9 +25,6 @@ function shorten(text, length = 32) {
 
 export function initInventoryGraph() {
   const panel = document.querySelector('#inventory-browser');
-  const editorPanel = document.querySelector('#editor-workspace');
-  const graphTab = document.querySelector('#open-inventory');
-  const editorTab = document.querySelector('#editor-tab');
   const svg = document.querySelector('#inventory-graph');
   const status = document.querySelector('#inventory-status');
   const details = document.querySelector('#inventory-details');
@@ -280,30 +277,15 @@ export function initInventoryGraph() {
     }
   }
 
-  function switchTab(inventory) {
+  window.addEventListener('studio:workspace', ({ detail }) => {
+    const inventory = detail.workspace === 'inventory';
     stopPan();
-    panel.hidden = !inventory;
-    editorPanel.hidden = inventory;
-    document.body.dataset.workspace = inventory ? 'inventory' : 'editor';
-    for (const [tab, active] of [[graphTab, inventory], [editorTab, !inventory]]) {
-      tab.setAttribute('aria-selected', String(active));
-      tab.tabIndex = active ? 0 : -1;
-    }
     if (inventory) {
       if (!loaded && !reload.disabled) load();
       else if (loaded) { fit(); if (!reducedMotion.matches && simulation.alpha() > simulation.alphaMin()) simulation.restart(); }
     } else {
       simulation?.stop();
     }
-  }
-  graphTab.addEventListener('click', () => switchTab(true));
-  editorTab.addEventListener('click', () => switchTab(false));
-  for (const tab of [graphTab, editorTab]) tab.addEventListener('keydown', (event) => {
-    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-    event.preventDefault();
-    const inventory = event.key === 'Home' ? false : event.key === 'End' ? true : tab === editorTab;
-    switchTab(inventory);
-    (inventory ? graphTab : editorTab).focus();
   });
   reload.addEventListener('click', load);
   search.addEventListener('input', () => { if (loaded) draw(); });

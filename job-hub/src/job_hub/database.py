@@ -1,0 +1,304 @@
+import hashlib
+import json
+import sqlite3
+from dataclasses import asdict, fields
+from datetime import UTC, datetime
+from pathlib import Path
+
+from job_hub.models import DiscoveryError, Job, SearchResult
+
+JOB_FIELDS = tuple(field.name for field in fields(Job))
+APPLICATION_ID = 0x434A4801
+
+
+def timestamp():
+    return datetime.now(UTC).isoformat()
+
+
+def job_identity(job: Job):
+    # Comeet position identifiers are company-scoped; never merge on titles.
+    parts = (
+        (job.source, job.company_scope or "", job.external_id)
+        if job.external_id
+        else (job.source, job.job_url)
+    )
+    return hashlib.sha256(json.dumps(parts, ensure_ascii=False).encode()).hexdigest()
+
+
+class Database:
+    def __init__(self, path: Path | str):
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.connection = sqlite3.connect(path)
+        self.connection.row_factory = sqlite3.Row
+        application_id = self.connection.execute("PRAGMA application_id").fetchone()[0]
+        tables = self.connection.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        ).fetchall()
+        version = self.connection.execute("PRAGMA user_version").fetchone()[0]
+        if (
+            application_id not in {0, APPLICATION_ID}
+            or (tables and application_id != APPLICATION_ID)
+            or version not in {0, 1}
+        ):
+            self.connection.close()
+            raise DiscoveryError("unrelated_or_unsupported_database_choose_a_new_file")
+        self.connection.execute("PRAGMA foreign_keys=ON")
+        self.connection.create_function("casefold", 1, lambda value: (value or "").casefold())
+        columns = ",".join(f"{name} TEXT" for name in JOB_FIELDS)
+        self.connection.executescript(f"""
+            CREATE TABLE IF NOT EXISTS jobs (
+                identity TEXT PRIMARY KEY, {columns},
+                first_seen TEXT NOT NULL, last_seen TEXT NOT NULL, last_checked TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS search_runs (
+                id INTEGER PRIMARY KEY, keywords TEXT NOT NULL, started_at TEXT NOT NULL,
+                finished_at TEXT, summary_json TEXT, kind TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS search_results (
+                id INTEGER PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES search_runs(id),
+                title TEXT NOT NULL, url TEXT NOT NULL, snippet TEXT,
+                query TEXT NOT NULL, page INTEGER NOT NULL, position INTEGER NOT NULL,
+                classification TEXT, error_code TEXT
+            );
+            CREATE TABLE IF NOT EXISTS job_discoveries (
+                identity TEXT NOT NULL REFERENCES jobs(identity),
+                result_id INTEGER NOT NULL REFERENCES search_results(id),
+                PRIMARY KEY(identity,result_id)
+            );
+            CREATE INDEX IF NOT EXISTS job_source_seen ON jobs(source,last_seen);
+            CREATE UNIQUE INDEX IF NOT EXISTS published_identity
+                ON jobs(source,coalesce(company_scope,''),external_id)
+                WHERE external_id IS NOT NULL;
+        """)
+        self.connection.execute(f"PRAGMA application_id={APPLICATION_ID}")
+        self.connection.execute("PRAGMA user_version=1")
+
+    def close(self):
+        self.connection.close()
+
+    def begin_run(self, keywords, kind="search"):
+        cursor = self.connection.execute(
+            "INSERT INTO search_runs(keywords,started_at,kind) VALUES(?,?,?)",
+            (keywords, timestamp(), kind),
+        )
+        self.connection.commit()
+        return cursor.lastrowid
+
+    def finish_run(self, run_id, summary):
+        self.connection.execute(
+            "UPDATE search_runs SET finished_at=?,summary_json=? WHERE id=?",
+            (timestamp(), json.dumps(summary, ensure_ascii=False), run_id),
+        )
+        self.connection.commit()
+
+    def raw_result(self, run_id: int, result: SearchResult, classification: str):
+        cursor = self.connection.execute(
+            "INSERT INTO search_results"
+            "(run_id,title,url,snippet,query,page,position,classification) "
+            "VALUES(?,?,?,?,?,?,?,?)",
+            (
+                run_id,
+                result.title,
+                result.url,
+                result.snippet,
+                result.query,
+                result.page,
+                result.position,
+                classification,
+            ),
+        )
+        self.connection.commit()
+        return cursor.lastrowid
+
+    def result_failure(self, result_id, code):
+        self.connection.execute(
+            "UPDATE search_results SET error_code=? WHERE id=?", (code, result_id)
+        )
+        self.connection.commit()
+
+    def save_job(self, job: Job, result_id=None):
+        key, now = job_identity(job), timestamp()
+        previous = self.connection.execute("SELECT * FROM jobs WHERE identity=?", (key,)).fetchone()
+        if previous is None and job.external_id:
+            previous = self.connection.execute(
+                "SELECT * FROM jobs WHERE source=? "
+                "AND coalesce(company_scope,'')=? AND external_id=?",
+                (job.source, job.company_scope or "", job.external_id),
+            ).fetchone()
+        if previous is None:
+            previous = self.connection.execute(
+                "SELECT * FROM jobs WHERE source=? AND job_url=? AND external_id IS NULL",
+                (job.source, job.job_url),
+            ).fetchone()
+        if previous:
+            key = previous["identity"]
+        values = asdict(job)
+        if previous:
+            values = {
+                name: value if value is not None else previous[name]
+                for name, value in values.items()
+            }
+        names = ("identity", *JOB_FIELDS, "first_seen", "last_seen", "last_checked")
+        data = (
+            key,
+            *(values[name] for name in JOB_FIELDS),
+            previous["first_seen"] if previous else now,
+            now,
+            now,
+        )
+        self.connection.execute(
+            f"INSERT INTO jobs({','.join(names)}) VALUES({','.join('?' for _ in names)}) "
+            "ON CONFLICT(identity) DO UPDATE SET "
+            + ",".join(
+                f"{name}=excluded.{name}"
+                for name in names
+                if name not in {"identity", "first_seen"}
+            ),
+            data,
+        )
+        if result_id is not None:
+            self.connection.execute(
+                "INSERT OR IGNORE INTO job_discoveries VALUES(?,?)", (key, result_id)
+            )
+        self.connection.commit()
+        return key, previous is None
+
+    def mark_unavailable(self, identity):
+        self.connection.execute(
+            "UPDATE jobs SET status='unavailable',last_checked=? WHERE identity=?",
+            (timestamp(), identity),
+        )
+        self.connection.commit()
+
+    def remove_job(self, identity, *, source):
+        with self.connection:
+            self.connection.execute(
+                "DELETE FROM job_discoveries WHERE identity=? AND EXISTS "
+                "(SELECT 1 FROM jobs WHERE identity=? AND source=?)",
+                (identity, identity, source),
+            )
+            cursor = self.connection.execute(
+                "DELETE FROM jobs WHERE identity=? AND source=?", (identity, source)
+            )
+        return cursor.rowcount == 1
+
+    def mark_checked(self, identity):
+        self.connection.execute(
+            "UPDATE jobs SET last_checked=? WHERE identity=?", (timestamp(), identity)
+        )
+        self.connection.commit()
+
+    def jobs(
+        self,
+        *,
+        query="",
+        source=None,
+        company=None,
+        location=None,
+        seniority=None,
+        sort="last_seen",
+        run_id=None,
+        identity=None,
+        page=None,
+        page_size=20,
+        include_content=True,
+    ):
+        if sort not in {"last_seen", "first_seen"}:
+            raise ValueError("Unsupported sort")
+        where, values = job_filters(
+            query=query,
+            source=source,
+            company=company,
+            location=location,
+            seniority=seniority,
+            run_id=run_id,
+            identity=identity,
+        )
+        selection = (
+            "j.*"
+            if include_content
+            else (
+                "j.identity,j.source,j.title,j.company,j.location,j.seniority,j.remote_type,"
+                "j.employment_type,j.job_url,j.apply_url,j.status,j.first_seen,j.last_seen,"
+                "j.extraction_method,"
+                "(length(coalesce(j.description,''))>0) AS description_available"
+            )
+        )
+        sql = f"SELECT {selection} FROM jobs j{where} ORDER BY j.{sort} DESC,j.identity"
+        if page is not None:
+            if (
+                type(page) is not int
+                or page < 1
+                or type(page_size) is not int
+                or not 1 <= page_size <= 50
+            ):
+                raise ValueError("Invalid pagination")
+            sql += " LIMIT ? OFFSET ?"
+            values += [page_size, (page - 1) * page_size]
+        rows = self.connection.execute(sql, values).fetchall()
+        result = []
+        for row in rows:
+            item = dict(row)
+            if include_content:
+                item["queries"] = [
+                    entry[0]
+                    for entry in self.connection.execute(
+                        "SELECT DISTINCT r.query FROM job_discoveries d JOIN search_results r "
+                        "ON r.id=d.result_id WHERE d.identity=? ORDER BY r.query",
+                        (row["identity"],),
+                    )
+                ]
+            result.append(item)
+        return result
+
+    def job_page(self, *, page=1, page_size=20, sort="last_seen", **filters):
+        jobs = self.jobs(
+            **filters, sort=sort, page=page, page_size=page_size, include_content=False
+        )
+        where, values = job_filters(**filters)
+        total = self.connection.execute(f"SELECT count(*) FROM jobs j{where}", values).fetchone()[0]
+        return {"jobs": jobs, "total": total, "page": page, "page_size": page_size}
+
+
+def job_filters(
+    *,
+    query="",
+    source=None,
+    company=None,
+    location=None,
+    seniority=None,
+    run_id=None,
+    identity=None,
+):
+    clauses, values = [], []
+    for name, value in (
+        ("source", source),
+        ("company", company),
+        ("location", location),
+        ("seniority", seniority),
+    ):
+        if value:
+            clauses.append(f"casefold(j.{name}) LIKE ? ESCAPE '\\'")
+            values.append("%" + escape(value.casefold()) + "%")
+    for term in query.split():
+        clauses.append(
+            "casefold(j.title||' '||coalesce(j.description,'')||' '||"
+            "coalesce(j.company,'')||' '||coalesce(j.requirements,'')) LIKE ? ESCAPE '\\'"
+        )
+        values.append("%" + escape(term.casefold()) + "%")
+    if run_id is not None:
+        clauses.append(
+            "EXISTS (SELECT 1 FROM job_discoveries d JOIN search_results r "
+            "ON r.id=d.result_id WHERE d.identity=j.identity AND r.run_id=?)"
+        )
+        values.append(run_id)
+    if identity is not None:
+        clauses.append("j.identity=?")
+        values.append(identity)
+    where = " WHERE " + " AND ".join(clauses) if clauses else ""
+    return where, values
+
+
+def escape(value):
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")

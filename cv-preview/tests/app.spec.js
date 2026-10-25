@@ -120,6 +120,130 @@ test('styles, overflow notice, and empty state work', async ({ page }) => {
   await expect(page.locator('#word-count')).toHaveText('0 words');
 });
 
+const rtlSource = `# דנה לדוגמה
+
+[dana@example.com](mailto:dana@example.com) · [GitHub](https://example.com/dana)
+
+## ניסיון
+
+### מפתחת תוכנה — Example Ltd
+
+*2024–2026 · תל אביב*
+
+- פיתוח עם JavaScript ו-Python
+  - בדיקות אוטומטיות
+
+1. עבודה בצוות
+
+> תקשורת ושיתוף פעולה
+
+| מיומנות | רמה |
+| --- | --- |
+| Python | טובה |
+
+\`const value = 42;\`
+`;
+
+for (const name of ['דנה לדוגמה', 'سارة مثال']) {
+  test(`automatically detects RTL for ${name} and returns to LTR on edits`, async ({ page }) => {
+    await page.goto('/');
+    const editor = page.getByLabel('Resume Markdown', { exact: true });
+    await editor.fill(`# ${name}\n\n## Experience\n\n- Python ו-JavaScript`);
+    await expect(page.getByLabel('Direction', { exact: true })).toHaveValue('auto');
+    await expect(page.locator('#resume')).toHaveCSS('direction', 'rtl');
+    await expect(editor).toHaveCSS('direction', 'rtl');
+    await expect(page.locator('.app-header')).toHaveCSS('direction', 'ltr');
+    await editor.fill('# English Example\n\n- English content');
+    await expect(page.locator('#resume')).toHaveCSS('direction', 'ltr');
+    await expect(editor).toHaveCSS('direction', 'ltr');
+    await editor.fill('');
+    await expect(page.locator('#resume')).toHaveCSS('direction', 'ltr');
+  });
+}
+
+test('direction overrides preserve Markdown, saved state, and editor history', async ({ page }) => {
+  await page.goto('/');
+  const source = '# English Name\n\nתוכן בעברית\n';
+  await page.locator('#file-input').setInputFiles({ name: 'rtl.md', mimeType: 'text/markdown', buffer: Buffer.from(source) });
+  const editor = page.getByLabel('Resume Markdown', { exact: true });
+  const direction = page.getByLabel('Direction', { exact: true });
+  await direction.selectOption('rtl');
+  await expect(page.locator('#resume')).toHaveCSS('direction', 'rtl');
+  await expect(editor).toHaveCSS('direction', 'rtl');
+  await expect(page.locator('#edit-state')).toHaveText('Loaded locally');
+  await editor.press('ControlOrMeta+End');
+  await editor.pressSequentially('תוספת');
+  await direction.selectOption('ltr');
+  await expect(editor).toHaveCSS('direction', 'ltr');
+  await expect(page.locator('#resume')).toHaveCSS('direction', 'ltr');
+  await editor.press('ControlOrMeta+z');
+  await expect(page.locator('#edit-state')).toHaveText('Loaded locally');
+  await direction.selectOption('auto');
+  await expect(page.locator('#resume')).toHaveCSS('direction', 'ltr');
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download .md' }).click();
+  const stream = await (await downloadPromise).createReadStream();
+  let downloaded = '';
+  for await (const chunk of stream) downloaded += chunk.toString();
+  expect(downloaded).toBe(source);
+  await direction.selectOption('rtl');
+  await page.locator('#file-input').setInputFiles({ name: 'next.md', mimeType: 'text/markdown', buffer: Buffer.from('# Next Example') });
+  await expect(editor).toHaveCSS('direction', 'rtl');
+  await expect(page.locator('#resume')).toHaveCSS('direction', 'rtl');
+});
+
+for (const style of ['editorial', 'modern']) {
+  test(`RTL ${style} layout mirrors lists, quotes, and tables on screen and in print`, async ({ page }, testInfo) => {
+    await page.goto('/');
+    await page.getByLabel('Resume Markdown', { exact: true }).fill(rtlSource);
+    await page.getByLabel('Style', { exact: true }).selectOption(style);
+    await page.getByLabel('Spacing', { exact: true }).selectOption('compact');
+    for (const media of ['screen', 'print']) {
+      await page.emulateMedia({ media });
+      await expect(page.locator('#resume')).toHaveCSS('direction', 'rtl');
+      for (const selector of ['ul', 'ol']) {
+        const list = page.locator(`#resume ${selector}`).first();
+        await expect(list).toHaveCSS('padding-left', '0px');
+        expect(await list.evaluate((element) => parseFloat(getComputedStyle(element).paddingRight))).toBeGreaterThan(10);
+      }
+      const quote = page.locator('#resume blockquote');
+      await expect(quote).toHaveCSS('border-left-width', '0px');
+      expect(await quote.evaluate((element) => parseFloat(getComputedStyle(element).borderRightWidth))).toBeGreaterThan(0);
+      await expect(page.locator('#resume th').first()).toHaveCSS('text-align', 'start');
+      const cells = await page.locator('#resume th').evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().x));
+      expect(cells[0]).toBeGreaterThan(cells[1]);
+      await expect(page.locator('#resume a').last()).toHaveCSS('direction', 'ltr');
+      await expect(page.locator('#resume code')).toHaveCSS('direction', 'ltr');
+    }
+    const pdfPath = testInfo.outputPath(`rtl-${style}.pdf`);
+    const pdf = await page.pdf({ path: pdfPath, preferCSSPageSize: true, printBackground: true });
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+    expect((pdf.toString('latin1').match(/\/Type \/Page\b/g) || []).length).toBe(1);
+    await testInfo.attach(`rtl-${style}.pdf`, { path: pdfPath, contentType: 'application/pdf' });
+  });
+}
+
+test('CLI renderer uses the same automatic RTL layout', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async (source) => {
+    const { renderCV } = await import('/src/pdf-entry.js');
+    renderCV(source, { style: 'modern', spacing: 'compact' });
+  }, rtlSource);
+  await expect(page.locator('#resume')).toHaveCSS('direction', 'rtl');
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('#resume')).toHaveCSS('direction', 'rtl');
+  await expect(page.locator('#resume ul').first()).toHaveCSS('padding-left', '0px');
+});
+
+test('RTL toolbar and document fit a narrow mobile viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto('/');
+  await page.getByLabel('Resume Markdown', { exact: true }).fill(rtlSource);
+  await expect(page.locator('#resume')).toHaveCSS('direction', 'rtl');
+  await expect(page.getByLabel('Direction', { exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
 test('export invokes printing and print layout contains only the CV', async ({ page }) => {
   await page.goto('/');
   await loadExample(page);
@@ -148,6 +272,61 @@ test('does not replace unsaved work without confirmation', async ({ page }) => {
   await page.getByLabel('Resume Markdown', { exact: true }).fill('# Keep My Work\n');
   await expect(page.locator('#edit-state')).toHaveText('Unsaved edits');
 });
+
+test('PDF filename uses the application company/role and current profile without leaking to the next document', async ({ page }) => {
+  const fixtures = {
+    '': { kind: 'directory', path: '', entries: [{ name: 'acme-junior-engineer', kind: 'directory' }] },
+    'acme-junior-engineer': { kind: 'directory', path: 'acme-junior-engineer', entries: [{ name: 'v2', kind: 'directory' }] },
+    'acme-junior-engineer/v2': { kind: 'directory', path: 'acme-junior-engineer/v2', entries: [{ name: 'resume.md', kind: 'file' }] },
+    'acme-junior-engineer/v2/resume.md': { kind: 'file', name: 'resume.md', text: '# Alex Morgan' },
+  };
+  await page.route('**/__cv-preview/resumes?*', (route) => route.fulfill({
+    json: fixtures[new URL(route.request().url()).searchParams.get('path')],
+  }));
+  await page.goto('/');
+  const appTitle = await page.title();
+  await page.evaluate(() => {
+    window.print = () => {
+      window.dispatchEvent(new Event('beforeprint'));
+      window.pdfTitle = document.title;
+      window.dispatchEvent(new Event('afterprint'));
+    };
+  });
+  await page.getByRole('button', { name: 'Open Markdown', exact: true }).click();
+  for (const name of [/^acme-junior-engineer/, /^v2/, /^resume.md/]) {
+    await page.getByRole('button', { name }).click();
+  }
+  await page.getByRole('button', { name: 'Export PDF' }).click();
+  expect(await page.evaluate(() => window.pdfTitle)).toBe('acme-junior-engineer - Alex Morgan');
+  await expect(page).toHaveTitle(appTitle);
+  await page.getByLabel('Resume Markdown', { exact: true }).fill('# Updated Profile');
+  await page.getByRole('button', { name: 'Export PDF' }).click();
+  expect(await page.evaluate(() => window.pdfTitle)).toBe('acme-junior-engineer - Updated Profile');
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.locator('#file-input').setInputFiles({ name: 'other-company-analyst.md', mimeType: 'text/markdown', buffer: Buffer.from('# Other Profile') });
+  await page.getByRole('button', { name: 'Export PDF' }).click();
+  expect(await page.evaluate(() => window.pdfTitle)).toBe('other-company-analyst - Other Profile');
+  await expect(page).toHaveTitle(appTitle);
+});
+
+for (const { filename, markdown, title } of [
+  { filename: 'resume.md', markdown: '# דנה לדוגמה', title: 'דנה לדוגמה' },
+  { filename: 'cv.markdown', markdown: '# Alex: Example / QA?', title: 'Alex Example QA' },
+  { filename: 'acme-analyst.txt', markdown: 'No profile heading', title: 'acme-analyst' },
+  { filename: null, markdown: 'Pasted draft without a heading', title: 'Resume' },
+]) {
+  test(`PDF filename safely falls back for ${filename || 'a pasted draft'}`, async ({ page }) => {
+    await page.goto('/');
+    if (filename) {
+      await page.locator('#file-input').setInputFiles({ name: filename, mimeType: 'text/plain', buffer: Buffer.from(markdown) });
+    } else {
+      await page.getByLabel('Resume Markdown', { exact: true }).fill(markdown);
+    }
+    await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+    await expect(page).toHaveTitle(title);
+    await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  });
+}
 
 test('mobile layout fits the viewport without horizontal scrolling', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

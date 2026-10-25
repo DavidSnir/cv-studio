@@ -14,6 +14,7 @@
   font-size: var(--body-size);
   line-height: 1.45;
   overflow-wrap: anywhere;
+  text-align: start;
 }
 .resume > :first-child { margin-top: 0; }
 .resume > :last-child { margin-bottom: 0; }
@@ -25,18 +26,18 @@
 .resume p { margin: 0 0 2.4mm; }
 .resume h3 + p:has(> em:only-child) { color: var(--cv-muted); font-size: 9pt; margin-bottom: 1.8mm; }
 .resume h3 + p > em:only-child { font-style: normal; }
-.resume ul, .resume ol { padding-left: 4.5mm; margin: 1mm 0 2.5mm; }
-.resume li { margin: 0 0 1.1mm; padding-left: .6mm; }
+.resume ul, .resume ol { padding-inline-start: 4.5mm; padding-inline-end: 0; margin: 1mm 0 2.5mm; }
+.resume li { margin: 0 0 1.1mm; padding-inline-start: .6mm; }
 .resume li::marker { color: var(--cv-accent); }
 .resume li p { margin-bottom: 1mm; }
 .resume strong { font-weight: 650; }
 .resume a { color: var(--cv-accent); text-decoration: none; border-bottom: .2mm solid #b7c8c1; }
-.resume blockquote { margin: 3mm 0; border-left: .6mm solid #cbd7d2; padding-left: 3mm; color: var(--cv-muted); }
+.resume blockquote { margin: 3mm 0; border-inline-start: .6mm solid #cbd7d2; padding-inline-start: 3mm; color: var(--cv-muted); }
 .resume hr { border: 0; border-top: .25mm solid #cbd7d2; margin: 4mm 0; }
-.resume code { font-family: Consolas, monospace; font-size: .9em; }
-.resume pre { white-space: pre-wrap; background: #f5f6f5; padding: 2mm; }
+.resume code { font-family: Consolas, monospace; font-size: .9em; direction: ltr; unicode-bidi: isolate; }
+.resume pre { white-space: pre-wrap; background: #f5f6f5; padding: 2mm; direction: ltr; text-align: left; }
 .resume table { border-collapse: collapse; width: 100%; margin: 3mm 0; font-size: .92em; }
-.resume th, .resume td { padding: 1.5mm; text-align: left; border-bottom: .2mm solid #dce1df; }
+.resume th, .resume td { padding: 1.5mm; text-align: start; border-bottom: .2mm solid #dce1df; }
 .resume h1, .resume h2, .resume h3, .resume h4, .resume h5, .resume h6 { break-after: avoid; }
 .resume li, .resume tr { break-inside: avoid; }
 .resume p { orphans: 2; widows: 2; }

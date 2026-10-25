@@ -19,10 +19,10 @@ Read the authority relevant to the requested change:
 - **Resume content and research-derived recommendations:** `../../../agent/docs/writing-guide.md`.
 - **Output paths, revisions, and artifact contents:** `../../../agent/docs/artifact-contract.md`.
 - **Collection, approved updates, conflict handling, and generation:** `../../../agent/.opencode/skills/cv-studio-run/SKILL.md`.
-- **CV Preview UI, local file handling, and PDF export:** `../../../cv-preview/README.md`; implementation and browser tests live in `../../../cv-preview/`.
+- **CV Preview UI, local file handling, PDF export, and Comeet applications:** `../../../cv-preview/README.md`; implementation and browser tests live in `../../../cv-preview/`.
 - **Research context:** `../../../deep-research-report.md`, when checking or changing a research-derived recommendation. Preserve this original report; update the distilled writing guide instead. Its opaque citation markers are not independently verified sources.
 
-The agent remains a file-based workflow. CV Preview provides an approved local Markdown editor, live HTML preview, and browser/CLI PDF export. Optional requested PDFs follow the artifact contract's export branch; inventory and the two Markdown files per generated version remain unchanged. Accounts, extra model API integration, automatic job fetching, DOCX export, ATS scoring, and application submission remain outside the agreed scope; ask before adding them.
+The agent remains a file-based workflow. CV Preview provides an approved local Markdown editor, live HTML preview, browser/CLI PDF export, explicitly requested job searches, and user-reviewed Comeet applications. For form uploads/submission, follow `../../../cv-preview/README.md#comeet-applications`; the Job Hub crawler remains read-only toward employers. Optional requested PDFs follow the artifact contract's export branch; inventory and the two Markdown files per generated version remain unchanged. Accounts, extra model API integration, background job fetching, DOCX export, ATS scoring, and unattended applications remain outside the agreed scope; ask before adding them.
 
 ## Workflow
 

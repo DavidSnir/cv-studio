@@ -2,7 +2,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -85,7 +85,7 @@ test('CLI creates a real one-page CV PDF, handles spaces/Unicode, and protects e
   assert.equal(result.code, 0, result.stderr);
   assert.equal(result.stderr, '');
   const metadata = JSON.parse(result.stdout);
-  assert.equal(metadata.output, join(fixture, output));
+  assert.equal(await realpath(metadata.output), await realpath(join(fixture, output)));
   assert.equal(metadata.style, 'modern');
   assert.equal(metadata.spacing, 'compact');
   assert(['edge', 'chrome', 'chromium'].includes(metadata.browser));

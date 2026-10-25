@@ -23,6 +23,8 @@ export function renderMarkdown(markdown) {
   const template = document.createElement('template');
   template.innerHTML = sanitized;
   for (const link of template.content.querySelectorAll('a')) {
+    // Isolate mixed-language labels and URLs from surrounding punctuation.
+    link.dir = 'auto';
     try {
       const url = new URL(link.getAttribute('href'));
       if (!['https:', 'http:', 'mailto:', 'tel:'].includes(url.protocol)) {
@@ -35,4 +37,10 @@ export function renderMarkdown(markdown) {
     }
   }
   return template.content;
+}
+
+export function renderResume(resume, markdown, { direction = 'auto' } = {}) {
+  // Native first-strong detection uses rendered text, not Markdown syntax.
+  resume.dir = direction;
+  resume.replaceChildren(renderMarkdown(markdown));
 }

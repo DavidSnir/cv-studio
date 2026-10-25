@@ -1,0 +1,279 @@
+import { test, expect } from '@playwright/test';
+
+const identity = 'a'.repeat(64);
+const secondIdentity = 'b'.repeat(64);
+const job = { identity, source: 'comeet', title: 'Junior DevOps Engineer', company: 'Fictional Labs',
+  location: 'Israel', seniority: 'Junior', status: 'unverified', description_available: true,
+  description: '<p>Build reliable <strong>fictional cloud</strong> systems.</p>', requirements: '<p>Linux and Python.</p>',
+  job_url: 'https://www.comeet.com/jobs/Fictional/AA.123/junior-devops/BB.456', apply_url: null,
+  first_seen: '2026-10-01T12:00:00Z', last_seen: '2026-10-23T12:00:00Z', extraction_method: 'published_json',
+  queries: ['Junior DevOps site:comeet.com'] };
+const report = () => ({ jobs: [job], summary: { status: 'partial', google_results_retrieved: 10,
+  distinct_posting_urls: 8, valid_jobs_extracted: 1, new_jobs_added: 1, existing_jobs_updated: 0,
+  failed_extractions: 1, limits: ['result_limit_reached'],
+  serper: { request_attempts: 1, reported_credits: 1, responses_without_credit_count: 0, uncertain_requests: 0 },
+  queries: [{ query: 'Junior DevOps site:comeet.com', pages_received: 1, stop_reason: 'result_limit_reached' }] },
+  failures: [{ stage: 'extraction', code: 'posting_redirect_identity_changed', query: 'Junior DevOps site:comeet.com' }] });
+
+async function mockJobs(page) {
+  const calls = [];
+  const handlers = {};
+  let removed = false;
+  await page.route('**/__cv-preview/jobs/**', async (route) => {
+    const request = route.request();
+    const parsed = new URL(request.url());
+    const path = parsed.pathname.split('/jobs')[1];
+    calls.push({ path, url: request.url(), method: request.method(),
+      body: request.method() === 'POST' ? request.postDataJSON() : null });
+    if (handlers[path]) return handlers[path](route);
+    if (path === '/status') return route.fulfill({ json: { has_api_key: true, source: 'comeet', storage: 'sqlite' } });
+    if (path === '/saved') return route.fulfill({ json: { jobs: removed ? [] : [job], total: removed ? 0 : 1, page: 1, page_size: 20 } });
+    if (path.startsWith('/detail/')) return route.fulfill({ json: job });
+    if (path === '/search') return route.fulfill({ json: report() });
+    if (path === '/remove') { removed = true; return route.fulfill({ json: { removed: true, identity } }); }
+    return route.fulfill({ status: 404, json: { error: 'Unavailable in fixture' } });
+  });
+  await page.route('**/__cv-preview/inventory', (route) => route.fulfill({ json: { nodes: [], edges: [], issues: [] } }));
+  await page.route('**/__cv-preview/resumes?*', (route) => route.fulfill({ json: { kind: 'directory', path: '', entries: [] } }));
+  return { calls, handlers };
+}
+async function openJobs(page) {
+  await page.getByRole('tab', { name: 'Job search', exact: true }).click();
+  await expect(page.locator('#job-results .js-card')).toHaveCount(1);
+}
+
+test('opens lazily with saved jobs, preserves the editor, and never starts a paid search on tab activation', async ({ page }) => {
+  const hub = await mockJobs(page);
+  await page.goto('/');
+  await page.getByLabel('Resume Markdown', { exact: true }).fill('# Unsaved Fictional Candidate');
+  expect(hub.calls).toEqual([]);
+  await openJobs(page);
+  await expect(page.locator('#job-backend')).toContainText('key configured');
+  expect(hub.calls.some((call) => call.method === 'POST')).toBe(false);
+  await page.getByRole('tab', { name: 'CV editor', exact: true }).click();
+  await expect(page.getByLabel('Resume Markdown', { exact: true })).toHaveText('# Unsaved Fictional Candidate');
+  await page.getByRole('tab', { name: 'CV editor', exact: true }).press('End');
+  await expect(page.locator('#job-search')).toBeVisible();
+  expect(hub.calls.filter((call) => call.path === '/status')).toHaveLength(1);
+});
+
+test('Search sends bounded options, shows extracted jobs not Google matches, and reports actual credits and failures', async ({ page }) => {
+  const hub = await mockJobs(page);
+  await page.goto('/'); await openJobs(page);
+  await page.getByLabel('Job keywords', { exact: true }).fill('Junior DevOps');
+  await page.getByLabel('Serper request limit', { exact: true }).fill('12');
+  await page.getByLabel('Pages per query', { exact: true }).selectOption('2');
+  await expect(page.locator('#job-credit-limit')).toHaveText('12');
+  await page.getByRole('button', { name: 'Search Comeet', exact: false }).click();
+  await expect(page.locator('#job-run-summary')).toContainText('10 Google results');
+  await expect(page.locator('#job-results-title')).toHaveText('1 extracted job from latest search');
+  await expect(page.locator('#job-results .js-card')).toHaveCount(1);
+  await expect(page.locator('#job-run-summary')).toContainText('1 provider-reported credits');
+  await expect(page.locator('#job-run-summary')).toContainText('Partial / limited search');
+  await page.locator('#job-run summary').click();
+  await expect(page.locator('#job-run-coverage')).toContainText('posting redirect identity changed');
+  expect(hub.calls.find((call) => call.path === '/search').body).toEqual({
+    keywords: 'Junior DevOps', country: 'il', pages: 2, max_requests: 12, search_approved: true,
+  });
+  expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
+  await expect(page.locator('input[name*="key"]:not([name="keywords"])')).toHaveCount(0);
+});
+
+test('selecting a result shows original descriptions and requirements with safe posting links and no guessed application URL', async ({ page }) => {
+  await mockJobs(page);
+  await page.goto('/'); await openJobs(page);
+  await page.locator('#job-results .js-card').click();
+  await expect(page.locator('#job-detail h2')).toHaveText(job.title);
+  await expect(page.locator('#job-detail')).toContainText('fictional cloud');
+  await expect(page.locator('#job-detail')).toContainText('Linux and Python');
+  await expect(page.locator('#job-detail')).toContainText('Active status unverified');
+  await expect(page.locator('#job-detail')).toContainText('No explicit application URL');
+  await expect(page.getByRole('link', { name: 'Open posting ↗', exact: true })).toHaveAttribute('href', job.job_url);
+  await expect(page.getByRole('button', { name: 'Apply through CV Studio', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Apply through CV Studio', exact: true }).click();
+  await expect(page.getByLabel('Comeet posting URL', { exact: true })).toHaveValue(job.job_url);
+  await expect(page.locator('#application-workspace')).toBeHidden();
+});
+
+test('saved filters and pagination are offline requests, and switching back keeps the latest search', async ({ page }) => {
+  const hub = await mockJobs(page);
+  hub.handlers['/saved'] = (route) => {
+    const number = Number(new URL(route.request().url()).searchParams.get('page'));
+    return route.fulfill({ json: { jobs: [{ ...job, identity: number === 2 ? secondIdentity : identity }], total: 21, page: number, page_size: 20 } });
+  };
+  await page.goto('/'); await openJobs(page);
+  await page.getByLabel('Saved keywords', { exact: true }).fill('DevOps');
+  await page.getByLabel('Saved location', { exact: true }).fill('Israel');
+  await page.getByLabel('Company', { exact: true }).fill('Fictional');
+  await page.getByRole('button', { name: 'Filter saved jobs', exact: true }).click();
+  await expect.poll(() => hub.calls.filter((call) => call.path === '/saved').length).toBe(2);
+  const query = new URL(hub.calls.at(-1).url).searchParams;
+  expect(query.get('query')).toBe('DevOps'); expect(query.get('location')).toBe('Israel');
+  await page.getByRole('button', { name: 'Next →', exact: true }).click();
+  await expect(page.locator('#job-page')).toHaveText('Page 2 of 2');
+  expect(hub.calls.some((call) => call.method === 'POST')).toBe(false);
+  await page.getByLabel('Job keywords', { exact: true }).fill('DevOps');
+  await page.getByRole('button', { name: 'Search Comeet', exact: false }).click();
+  await expect(page.locator('#job-run')).toBeVisible();
+  await page.getByRole('button', { name: 'Saved jobs · no credits', exact: true }).click();
+  await expect(page.getByLabel('Saved keywords', { exact: true })).toHaveValue('DevOps');
+  await page.getByRole('button', { name: 'Latest search', exact: true }).click();
+  await expect(page.locator('#job-results-title')).toContainText('extracted job');
+  expect(hub.calls.filter((call) => call.method === 'POST')).toHaveLength(1);
+});
+
+test('removal can be cancelled without changing saved opportunities', async ({ page }) => {
+  const hub = await mockJobs(page);
+  await page.goto('/'); await openJobs(page); await page.locator('#job-results .js-card').click();
+  page.once('dialog', async (dialog) => { expect(dialog.message()).toContain('A future search may find it again'); await dialog.dismiss(); });
+  await page.getByRole('button', { name: 'Remove opportunity', exact: true }).click();
+  await expect(page.locator('#job-results .js-card')).toHaveCount(1);
+  expect(hub.calls.filter((call) => call.path === '/remove')).toHaveLength(0);
+});
+
+test('confirmed removal works without an API key and refreshes saved results without paid requests', async ({ page }) => {
+  const hub = await mockJobs(page);
+  hub.handlers['/status'] = (route) => route.fulfill({ json: { has_api_key: false } });
+  await page.goto('/'); await openJobs(page); await page.locator('#job-results .js-card').click();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Remove opportunity', exact: true }).click();
+  await expect(page.locator('#job-results-title')).toHaveText('0 saved opportunities');
+  await expect(page.locator('#job-results .js-card')).toHaveCount(0);
+  await expect(page.locator('#job-detail')).not.toContainText(job.title);
+  await expect(page.locator('#job-search-status')).toContainText('No Serper credits used');
+  expect(hub.calls.filter((call) => call.method === 'POST')).toEqual([
+    expect.objectContaining({ path: '/remove', body: { identity, removal_approved: true } }),
+  ]);
+});
+
+test('removal clears latest and saved cards while preserving the historical search report', async ({ page }) => {
+  const hub = await mockJobs(page);
+  await page.goto('/'); await openJobs(page);
+  await page.getByLabel('Job keywords', { exact: true }).fill('DevOps');
+  await page.getByRole('button', { name: 'Search Comeet', exact: false }).click();
+  await expect(page.locator('#job-results-title')).toContainText('1 extracted job');
+  await page.locator('#job-results .js-card').click();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Remove opportunity', exact: true }).click();
+  await expect(page.locator('#job-results-title')).toHaveText('0 extracted jobs from latest search');
+  await expect(page.locator('#job-run-summary')).toContainText('1 jobs extracted');
+  await page.getByRole('button', { name: 'Saved jobs · no credits', exact: true }).click();
+  await expect(page.locator('#job-results-title')).toHaveText('0 saved opportunities');
+  await page.getByRole('button', { name: 'Latest search', exact: true }).click();
+  await expect(page.locator('#job-results .js-card')).toHaveCount(0);
+  expect(hub.calls.filter((call) => call.path === '/search')).toHaveLength(1);
+});
+
+test('failed removal preserves the card, displays the error, and never retries automatically', async ({ page }) => {
+  const hub = await mockJobs(page);
+  hub.handlers['/remove'] = (route) => route.fulfill({ status: 503, json: { error: 'Database is busy.' } });
+  await page.goto('/'); await openJobs(page); await page.locator('#job-results .js-card').click();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Remove opportunity', exact: true }).click();
+  await expect(page.locator('#job-detail')).toContainText('Database is busy.');
+  await expect(page.locator('#job-results .js-card')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Remove opportunity', exact: true })).toBeEnabled();
+  expect(hub.calls.filter((call) => call.path === '/remove')).toHaveLength(1);
+});
+
+test('removing the last card on the last page returns to the previous valid page', async ({ page }) => {
+  const hub = await mockJobs(page);
+  let removed = false;
+  hub.handlers['/saved'] = (route) => {
+    const number = Number(new URL(route.request().url()).searchParams.get('page'));
+    return route.fulfill({ json: { jobs: removed && number === 2 ? [] : [job], total: removed ? 20 : 21, page: number, page_size: 20 } });
+  };
+  hub.handlers['/remove'] = (route) => { removed = true; return route.fulfill({ json: { removed: true, identity } }); };
+  await page.goto('/'); await openJobs(page);
+  await page.getByRole('button', { name: 'Next →', exact: true }).click();
+  await expect(page.locator('#job-page')).toHaveText('Page 2 of 2');
+  await page.locator('#job-results .js-card').click();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Remove opportunity', exact: true }).click();
+  await expect(page.locator('#job-page')).toHaveText('Page 1 of 1');
+  await expect(page.locator('#job-results-title')).toHaveText('20 saved opportunities');
+});
+
+test('pending removal disables duplicate removal and paid search until the response arrives', async ({ page }) => {
+  const hub = await mockJobs(page);
+  let finish;
+  const pending = new Promise((resolve) => { finish = resolve; });
+  hub.handlers['/remove'] = async (route) => { await pending; return route.fulfill({ status: 503, json: { error: 'Synthetic failure' } }); };
+  await page.goto('/'); await openJobs(page); await page.locator('#job-results .js-card').click();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Remove opportunity', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Remove opportunity', exact: true })).toBeDisabled();
+  await expect(page.locator('#job-discover')).toBeDisabled();
+  finish();
+  await expect(page.getByRole('button', { name: 'Remove opportunity', exact: true })).toBeEnabled();
+  await expect(page.locator('#job-discover')).toBeEnabled();
+});
+
+test('a blocked empty search is partial and never presented as proof that no jobs exist', async ({ page }) => {
+  const hub = await mockJobs(page);
+  hub.handlers['/search'] = (route) => {
+    const data = report(); data.jobs = []; data.summary.valid_jobs_extracted = 0;
+    data.summary.new_jobs_added = 0; data.summary.google_results_retrieved = 0;
+    data.failures = [{ stage: 'search', code: 'serper_rate_limited' }];
+    return route.fulfill({ json: data });
+  };
+  await page.goto('/'); await openJobs(page);
+  await page.getByLabel('Job keywords', { exact: true }).fill('DevOps');
+  await page.getByRole('button', { name: 'Search Comeet', exact: false }).click();
+  await expect(page.locator('#job-results')).toContainText('No job records extracted in this partial search');
+  await page.locator('#job-run summary').click();
+  await expect(page.locator('#job-run-coverage')).toContainText('serper rate limited');
+  expect(hub.calls.filter((call) => call.method === 'POST')).toHaveLength(1);
+});
+
+test('missing key leaves saved jobs usable while disabling paid discovery', async ({ page }) => {
+  const hub = await mockJobs(page);
+  hub.handlers['/status'] = (route) => route.fulfill({ json: { has_api_key: false, source: 'comeet', storage: 'sqlite' } });
+  await page.goto('/'); await openJobs(page);
+  await expect(page.locator('#job-discover')).toBeDisabled();
+  await expect(page.locator('#job-connection-status')).toContainText('Set SERPER_API_KEY');
+  await page.locator('#job-results .js-card').click();
+  await expect(page.locator('#job-detail h2')).toHaveText(job.title);
+  expect(hub.calls.some((call) => call.method === 'POST')).toBe(false);
+});
+
+test('in-flight searches cannot be double submitted and failed requests never auto retry', async ({ page }) => {
+  const hub = await mockJobs(page);
+  let finish;
+  const response = new Promise((resolve) => { finish = resolve; });
+  hub.handlers['/search'] = async (route) => { await response; return route.fulfill({ status: 504, json: { error: 'Search timed out before a final report.' } }); };
+  await page.goto('/'); await openJobs(page);
+  await page.getByLabel('Job keywords', { exact: true }).fill('DevOps');
+  await page.getByRole('button', { name: 'Search Comeet', exact: false }).click();
+  await expect(page.locator('#job-discover')).toBeDisabled();
+  await expect(page.locator('#job-search-status')).toContainText('may take several minutes');
+  finish();
+  await expect(page.locator('#job-search-status')).toContainText('Reload saved jobs before retrying');
+  await expect(page.locator('#job-discover')).toBeEnabled();
+  expect(hub.calls.filter((call) => call.method === 'POST')).toHaveLength(1);
+});
+
+test('untrusted saved HTML cannot execute or load images and links are hardened', async ({ page }) => {
+  const hub = await mockJobs(page);
+  const external = [];
+  page.on('request', (request) => { if (!request.url().startsWith('http://127.0.0.1:4173')) external.push(request.url()); });
+  hub.handlers[`/detail/${identity}`] = (route) => route.fulfill({ json: { ...job,
+    description: '<script>window.compromised=true</script><img src="https://evil.example/pixel"><p>Safe text</p><a href="javascript:alert(1)">Unsafe</a>',
+    apply_url: 'javascript:alert(1)' } });
+  await page.goto('/'); await openJobs(page); await page.locator('#job-results .js-card').click();
+  await expect(page.locator('#job-detail')).toContainText('Safe text');
+  await expect(page.locator('#job-detail img, #job-detail script, #job-detail a[href^="javascript:"]')).toHaveCount(0);
+  expect(await page.evaluate(() => window.compromised)).toBeUndefined();
+  expect(external).toEqual([]);
+});
+
+test('mobile jobs fit the viewport and are excluded from CV printing', async ({ page }, testInfo) => {
+  await mockJobs(page); await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto('/'); await openJobs(page); await page.locator('#job-results .js-card').click();
+  await expect(page.locator('#job-detail h2')).toHaveText(job.title);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('job-search-mobile.png'), fullPage: true });
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('#job-search')).toHaveCSS('display', 'none');
+  await expect(page.locator('#editor-workspace')).toHaveCSS('display', 'block');
+});

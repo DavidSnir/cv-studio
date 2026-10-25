@@ -11,7 +11,7 @@
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
     "pdf": "node bin/cv-to-pdf.js",
-    "test": "node --test tests/server.test.js tests/inventory.test.js tests/cli.test.js && playwright test"
+    "test": "node --test tests/server.test.js tests/inventory.test.js tests/cli.test.js tests/job-search.test.js tests/job-application.test.js && playwright test"
   },
   "engines": {
     "node": ">=22.12.0"
