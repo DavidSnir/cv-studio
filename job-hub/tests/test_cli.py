@@ -37,7 +37,10 @@ def test_jobs_and_exports_work_offline_with_unicode(database, capsys, tmp_path):
     with pytest.raises(SystemExit) as status:
         main(["--database", path, "export", "--format", "csv", "--output", str(output)])
     assert status.value.code == 0
-    assert list(csv.DictReader(io.StringIO(output.read_text())))[0]["title"] == "DevOps שלום"
+    assert (
+        list(csv.DictReader(io.StringIO(output.read_text(encoding="utf-8"))))[0]["title"]
+        == "DevOps שלום"
+    )
 
 
 def test_exports_never_overwrite_existing_files(tmp_path):

@@ -15,7 +15,7 @@ for form interaction; this backend's no-upload/no-submission boundary remains un
 
 ## Setup
 
-Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/). From `job-hub/`:
+Requires Python 3.12+. The documented fast path uses [uv](https://docs.astral.sh/uv/). From `job-hub/`:
 
 ```sh
 uv sync --extra dev
@@ -25,10 +25,22 @@ chmod 600 .env  # macOS/Linux; restrict file permissions on Windows too
 uv run jobhub --help
 ```
 
-The CLI reads environment variables, not `.env` automatically. Use `uv run --env-file .env` or
-export the variables in your terminal. `pip install -e '.[dev]'` and `python main.py ...` are
-alternatives after activating your own virtual environment. SQLite is built into Python.
-No API key is bundled. Tests and the fixture demo need neither a key nor paid credits.
+If `uv` is not installed, create the same `job-hub/.venv` with Python and pip. CV Preview runs
+`.venv/Scripts/python.exe` on Windows (`.venv/bin/python` elsewhere), so use that exact path.
+From `job-hub/`:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+Copy-Item .env.example .env
+# Edit .env locally and set SERPER_API_KEY.
+.\.venv\Scripts\python.exe -m job_hub.main --help
+```
+
+The CLI reads environment variables, not `.env` automatically. Use `uv run --env-file .env`, export
+the variables in your terminal, or set them in the shell before a pip-installed command. CV Preview
+reads `job-hub/.env` itself for the Job search tab. SQLite is built into Python. No API key is
+bundled. Tests and the fixture demo need neither a key nor paid credits.
 
 ## Search
 
@@ -163,6 +175,10 @@ uv run ruff check src tests examples main.py
 uv run ruff format --check src tests examples main.py
 uv run python examples/fixture_demo.py
 ```
+
+With the pip fallback, use `.\.venv\Scripts\python.exe` on Windows (or `.venv/bin/python` elsewhere)
+instead of `uv run`; for example, `.\.venv\Scripts\python.exe -m pytest -q` and
+`.\.venv\Scripts\python.exe examples\fixture_demo.py`.
 
 [`examples/sample-search.json`](examples/sample-search.json) and
 [`examples/sample-jobs.csv`](examples/sample-jobs.csv) are explicitly **synthetic, not live Serper

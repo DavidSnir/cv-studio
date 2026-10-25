@@ -11,6 +11,71 @@ The resume agent remains a file-based workflow with no additional model API inte
 
 Start a new OpenCode session from the appropriate directory. Parent instructions remain applicable; the instructions explicitly distinguish development from runtime tasks.
 
+## Local setup
+
+Prerequisites: Node.js 22.12+ for CV Preview and Python 3.12+ for Job Hub. PDF export and browser
+checks use an installed Edge or Chrome. Run each command block below from the project root.
+
+Install CV Preview's dependencies:
+
+```powershell
+cd cv-preview
+npm install
+```
+
+Install the Job Hub backend into `job-hub/.venv`. CV Preview runs that environment's Python directly, so the virtual environment must live at `job-hub/.venv`; there is no separate Python server to start.
+
+With `uv` installed:
+
+```powershell
+cd job-hub
+uv sync --extra dev
+```
+
+Without `uv`, create the same environment with Python's built-in tooling:
+
+```powershell
+cd job-hub
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+```
+
+Configure live job search (optional):
+
+```powershell
+cd job-hub
+Copy-Item .env.example .env
+# Edit .env locally and set SERPER_API_KEY. Never commit this file or paste the key into chat.
+```
+
+Without a key, CV Preview still lists saved jobs and public-page CLI checks work, but **Search Comeet** is disabled. The CLI does not read `.env` automatically; export the settings in your shell before running it. CV Preview reads `job-hub/.env` for the Job search tab.
+
+Start CV Preview:
+
+```powershell
+cd cv-preview
+npm run dev
+```
+
+Open the printed local URL (normally `http://127.0.0.1:5173/`).
+
+### Verify the setup
+
+From the project root:
+
+```powershell
+cd cv-preview
+npm run build
+npm test
+```
+
+```powershell
+cd job-hub
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m ruff check src tests examples main.py
+.\.venv\Scripts\python.exe examples\fixture_demo.py
+```
+
 ## Start using the agent
 
 From this directory, in PowerShell:
@@ -34,9 +99,10 @@ Outputs go to `agent/resumes/<company-role>/v<N>/resume.md` and `gaps.md`. Earli
 
 ## Preview and export a CV
 
+After [local setup](#local-setup), start CV Preview:
+
 ```powershell
 cd cv-preview
-npm install
 npm run dev
 ```
 
@@ -59,6 +125,9 @@ This uses the same CV renderer and print styles, without a running editor or pri
 Job discovery uses a fresh [Serper + Comeet backend and CLI](job-hub/README.md), with a
 [Job search tab in CV Preview](cv-preview/README.md#job-search). Searches run only when explicitly
 requested; saved results use SQLite. It does not read career inventory or resumes or submit applications.
+Complete [local setup](#local-setup) and set `SERPER_API_KEY` in `job-hub/.env` before using **Search
+Comeet**; saved jobs and direct public-page checks work without a key. See [Job Hub setup](job-hub/README.md#setup)
+for CLI details.
 
 For applications, CV Preview provides a separate [Comeet form flow](cv-preview/README.md#comeet-applications):
 load a posting, enter answers, select an existing PDF, review, and explicitly approve upload/submission.

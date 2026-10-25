@@ -66,7 +66,8 @@ Switch between the **CV editor** and **Inventory graph** tabs in the app header 
 ### Job search
 
 Open the **Job search** tab. Opening it reads local saved jobs only—it does **not** start a paid
-search. Set up `job-hub/` with `uv sync` and configure `SERPER_API_KEY` locally in `job-hub/.env`.
+search. Set up `job-hub/` as described in its [setup section](../job-hub/README.md#setup) and
+configure `SERPER_API_KEY` locally in `job-hub/.env`.
 The existing SQLite jobs are shared with the CLI. No Docker or separate Python HTTP server is needed.
 Use **Reload saved jobs** to reconnect after updating settings.
 
