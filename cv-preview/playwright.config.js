@@ -1,8 +1,9 @@
 import { defineConfig } from '@playwright/test';
+import { emptyDataDir, memoryDataDir } from './tests/memory-e2e-dirs.js';
 
 export default defineConfig({
   testDir: './tests',
-  testMatch: '**/{app,inventory,job-search,job-application}.spec.js',
+  testMatch: '**/{app,inventory,memory,job-search,job-application}.spec.js',
   fullyParallel: true,
   use: {
     baseURL: 'http://127.0.0.1:4173',
@@ -11,9 +12,20 @@ export default defineConfig({
     channel: process.env.PLAYWRIGHT_CHANNEL || 'msedge',
     headless: true,
   },
-  webServer: {
-    command: 'npm run dev -- --port 4173 --strictPort',
-    url: 'http://127.0.0.1:4173',
-    reuseExistingServer: !process.env.CI,
-  },
+  webServer: [
+    {
+      command: 'npm run dev -- --port 4173 --strictPort',
+      url: 'http://127.0.0.1:4173',
+      reuseExistingServer: !process.env.CI,
+      // Tests must never read the real career memory.
+      env: { CV_STUDIO_DATA: emptyDataDir },
+    },
+    {
+      // Memory editor tests: a synthetic database in a temp folder, reseeded by each test.
+      command: 'npm run dev -- --port 4174 --strictPort',
+      url: 'http://127.0.0.1:4174',
+      reuseExistingServer: false,
+      env: { CV_STUDIO_DATA: memoryDataDir },
+    },
+  ],
 });

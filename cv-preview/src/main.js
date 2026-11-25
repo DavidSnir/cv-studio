@@ -4,12 +4,14 @@ import { renderResume } from './render.js';
 import { createMarkdownEditor } from './editor.js';
 import { saveDocument } from './save-document.js';
 import { initInventoryGraph } from './inventory-graph.js';
+import { initMemoryEditor } from './memory-editor.js';
 import { initWorkspaceTabs } from './workspace-tabs.js';
 import { initJobSearch } from './job-search.js';
 import { initJobApplication } from './job-application.js';
 import { initResumeTracker } from './resume-tracker.js';
 
 initInventoryGraph();
+initMemoryEditor();
 initJobSearch();
 initJobApplication();
 initResumeTracker();

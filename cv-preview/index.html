@@ -67,7 +67,7 @@
         </section>
       </main>
       <section id="inventory-browser" class="inventory-browser" role="tabpanel" aria-labelledby="open-inventory" hidden>
-        <div class="browser-heading"><div><span class="eyebrow">YOUR CONNECTED INVENTORY</span><h2 id="inventory-heading">Every fact has a place.</h2></div><span class="live-badge">Read-only · force-directed graph</span></div>
+        <div class="browser-heading"><div><span class="eyebrow">YOUR CONNECTED INVENTORY</span><h2 id="inventory-heading">Every fact has a place.</h2></div><span id="inventory-badge" class="live-badge">Read-only · force-directed graph</span></div>
         <div class="inventory-toolbar">
           <label class="inventory-search">Find an entry <input id="inventory-search" type="search" placeholder="Name, ID, or category" /></label>
           <label><input id="inventory-private" type="checkbox" /> Show private entries</label>
@@ -79,10 +79,22 @@
           <div class="inventory-canvas"><svg id="inventory-graph" role="group" aria-label="Inventory entries and ID connections"></svg></div>
           <aside id="inventory-details" class="inventory-details" aria-label="Selected inventory entry"></aside>
         </div>
+        <section id="memory-editor" class="memory-editor" aria-labelledby="memory-editor-heading" hidden>
+          <h3 id="memory-editor-heading" tabindex="-1">Memory editor</h3>
+          <p id="memory-editor-note" class="memory-note"></p>
+          <p id="memory-message" role="status"></p>
+          <div id="memory-editor-controls">
+            <div class="memory-toolbar"><button id="memory-add-entry" class="button button-secondary" type="button">Add entry</button><button id="memory-add-link" class="button button-secondary" type="button">Add link</button><button id="memory-add-preference" class="button button-secondary" type="button">Add preference</button></div>
+            <h4 id="memory-prefs-heading">Preferences</h4>
+            <ul id="memory-preferences" class="memory-list" aria-labelledby="memory-prefs-heading"></ul>
+            <form id="memory-form" class="memory-form" aria-labelledby="memory-form-title" novalidate hidden></form>
+          </div>
+        </section>
         <div id="inventory-categories" class="inventory-categories" aria-label="Category colors"></div>
-        <div class="inventory-legend"><span class="legend-related">Dashed → association</span><span class="legend-evidence">Solid → evidence reference</span><span>Drag dots to move them; drag the background to pan. Scroll or use + / − to zoom. Links do not verify claims.</span></div>
+        <div id="inventory-link-legend" class="inventory-legend" role="group" aria-label="Link types"></div>
+        <div class="inventory-legend"><span>Drag dots to move them; drag the background to pan. Scroll or use + / − to zoom. Links do not verify claims.</span></div>
         <details id="inventory-issues" class="inventory-issues" hidden><summary>Inventory issues</summary><ul></ul></details>
-        <div class="browser-footer"><span>Read-only · agent/inventory · profile contacts excluded · nothing is saved or uploaded.</span></div>
+        <div class="browser-footer"><span id="inventory-footer">Read-only · agent/inventory · profile contacts excluded · nothing is saved or uploaded.</span></div>
       </section>
       <section id="job-search" class="job-search" role="tabpanel" aria-labelledby="job-search-tab" hidden>
         <div class="js-heading"><div><span class="eyebrow">A CLEARER NEXT STEP</span><h1>Find your next role.</h1><p>Search public Comeet postings through Serper. Read and save the results here.</p></div><span id="job-backend" class="js-badge">Not connected</span></div>
@@ -165,6 +177,14 @@
       </section>
       <footer class="app-footer"><span id="status" role="status">Choose a CV to begin. Your document stays local; files change only when you Save.</span><span>PDF opens your browser’s print dialog.</span></footer>
     </div>
+    <dialog id="memory-confirm" class="memory-confirm" aria-labelledby="memory-confirm-title" aria-describedby="memory-confirm-help">
+      <h2 id="memory-confirm-title">Review this change</h2>
+      <p id="memory-confirm-help">Nothing is saved until you approve. Discard closes this review and leaves your memory unchanged.</p>
+      <pre id="memory-diff" tabindex="0" aria-label="Proposed change"></pre>
+      <div id="memory-warnings" class="memory-warnings" hidden><h3>Warnings</h3><ul></ul></div>
+      <p id="memory-confirm-error" class="memory-error" role="alert" hidden></p>
+      <div class="memory-actions"><button id="memory-approve" class="button button-primary" type="button">Approve</button><button id="memory-discard" class="button button-secondary" type="button">Discard</button></div>
+    </dialog>
     <dialog id="resume-browser" class="resume-browser" aria-labelledby="resume-browser-heading">
       <div class="browser-heading"><div><span class="eyebrow">PROJECT DOCUMENTS</span><h2 id="resume-browser-heading">Open Markdown</h2></div><button id="close-browser" class="text-button" type="button" aria-label="Close file browser">Close ×</button></div>
       <div class="browser-path"><button id="browser-up" class="text-button" type="button" disabled>↑ Up</button><span id="browser-path">agent/resumes</span></div>
