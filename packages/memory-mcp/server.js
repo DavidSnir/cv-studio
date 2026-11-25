@@ -32,7 +32,14 @@ function tool(fn) {
   };
 }
 
-export function createServer({ memory, actor = 'opencode' }) {
+const OPS = [
+  'upsert_entry', 'delete_entry', 'upsert_fact', 'delete_fact', 'add_link', 'remove_link',
+  'upsert_source', 'delete_source', 'upsert_skill', 'delete_skill', 'upsert_preference',
+  'delete_preference',
+];
+
+// `diffs` maps proposal ID -> diff text for proposals made in this process; it is injectable for tests.
+export function createServer({ memory, actor = 'opencode', diffs = new Map() }) {
   const server = new McpServer({ name: 'cv-studio-memory', version: '0.1.0' });
 
   server.registerTool(
@@ -93,15 +100,17 @@ export function createServer({ memory, actor = 'opencode' }) {
     'memory_propose',
     {
       description:
-        'Propose changes to memory. Writes NOTHING: validates the operations and returns a proposal ID, ' +
-        'a human-readable diff and warnings, or errors. Show the diff to the user in chat and wait for ' +
-        'their decision. Operations (applied in order): upsert_entry{entry}, delete_entry{id}, ' +
+        'Propose changes to memory. Changes no memory; stores the proposal for review. Validates the ' +
+        'operations and returns a proposal ID, a human-readable diff and warnings, or errors. Show the ' +
+        'diff to the user in chat and wait for their decision. ' +
+        DATA_NOTE +
+        ' Operations (applied in order): upsert_entry{entry}, delete_entry{id}, ' +
         'upsert_fact{fact}, delete_fact{id}, add_link{link}, remove_link{link}, upsert_source{source}, ' +
         'delete_source{id}, upsert_skill{skill}, delete_skill{id}, upsert_preference{preference}, ' +
         'delete_preference{id}. Upserts replace the whole record. Field shapes: see the snapshot.',
       inputSchema: {
         changes: z
-          .array(z.object({ op: z.string() }).passthrough())
+          .array(z.object({ op: z.enum(OPS) }).passthrough())
           .min(1)
           .describe('ordered operations'),
         note: z.string().optional().describe('why, stored in history'),
@@ -110,6 +119,7 @@ export function createServer({ memory, actor = 'opencode' }) {
     tool(({ changes, note }) => {
       const result = memory.propose(changes, note === undefined ? { actor } : { actor, note });
       if (result.ok) {
+        diffs.set(result.id, result.diff);
         return { proposal_id: result.id, diff: result.diff, warnings: result.warnings };
       }
       throw new ProposalRejected(result);
@@ -121,19 +131,34 @@ export function createServer({ memory, actor = 'opencode' }) {
     {
       description:
         'Apply a proposal to memory. NEVER call this unless the user explicitly approved that exact ' +
-        "proposal's diff in chat. If memory changed since the proposal, it fails as stale: propose " +
-        'again and ask again.',
-      inputSchema: { proposal_id: z.union([z.string().min(1), z.number().int()]) },
+        "proposal's diff in a LATER chat turn than the one where you proposed it; never in the same " +
+        'turn as memory_propose. Pass the proposal_id and the diff text exactly as memory_propose ' +
+        'returned it; a different diff, or a proposal not made in this session, is rejected. If memory ' +
+        'changed since the proposal, it fails as stale: propose again and ask again. ' +
+        DATA_NOTE,
+      inputSchema: {
+        proposal_id: z.string().uuid(),
+        diff: z.string().min(1).describe('the exact diff the user approved'),
+      },
       annotations: { destructiveHint: true },
     },
-    tool(({ proposal_id }) => memory.commit(proposal_id, { actor })),
+    tool(({ proposal_id, diff }) => {
+      if (!diffs.has(proposal_id) || diffs.get(proposal_id) !== diff) {
+        throw new MemoryError(
+          'proposal_diff_mismatch',
+          'The diff does not match the proposal made in this session (or the proposal is unknown here). Propose again and show the user the new diff.',
+        );
+      }
+      return memory.commit(proposal_id, { actor });
+    }),
   );
 
   server.registerTool(
     'memory_discard',
     {
-      description: 'Close an open proposal without applying it (for example when the user declines).',
-      inputSchema: { proposal_id: z.union([z.string().min(1), z.number().int()]) },
+      description:
+        'Close an open proposal without applying it (for example when the user declines). Changes no memory; only the proposal is closed.',
+      inputSchema: { proposal_id: z.string().uuid() },
     },
     tool(({ proposal_id }) => {
       memory.discard(proposal_id, { actor });

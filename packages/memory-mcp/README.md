@@ -22,9 +22,9 @@ node packages/memory-mcp/bin.js          # or: npx cv-studio-memory-mcp (after n
 | `memory_get({id})` | One entry/fact/skill/preference with facts, sources, links. |
 | `memory_search({text, limit?})` | Case-insensitive substring search. |
 | `memory_evidence({skill})` | Evidence paths for a skill. |
-| `memory_propose({changes, note?})` | Validate and store a proposal. Writes nothing. Returns `proposal_id`, `diff`, `warnings`, or errors. |
-| `memory_commit({proposal_id})` | Apply an approved proposal. Fails if unknown, closed or stale. |
-| `memory_discard({proposal_id})` | Close a proposal without applying it. |
+| `memory_propose({changes, note?})` | Validate and store a proposal. Changes no memory; stores the proposal for review. Returns `proposal_id`, `diff`, `warnings`, or errors. |
+| `memory_commit({proposal_id, diff})` | Apply an approved proposal. `diff` must be the exact text `memory_propose` returned in this process (so the approval prompt shows it); otherwise `proposal_diff_mismatch`. Also fails if closed or stale. |
+| `memory_discard({proposal_id})` | Close a proposal without applying it. Changes no memory. |
 | `memory_history({id?, limit?})` | Committed changes, newest first. |
 
 Failures come back as tool errors (`isError`) with JSON `{ "error": { "code", "message", "details?" } }`.
@@ -69,10 +69,12 @@ OpenCode V2 config (current `opencode.ai/docs`; `mcp.servers.<name>`, ordered `p
       "cv_memory": {
         "type": "local",
         "command": ["node", "packages/memory-mcp/bin.js"],
+        "codemode": false,
         "environment": { "CV_STUDIO_ACTOR": "opencode" }
       }
     }
   },
+  // Keep this rule LAST: the last matching rule wins, so a later broad rule would override it.
   "permissions": [
     { "action": "cv_memory_memory_commit", "resource": "*", "effect": "ask" }
   ]
@@ -80,8 +82,12 @@ OpenCode V2 config (current `opencode.ai/docs`; `mcp.servers.<name>`, ordered `p
 ```
 
 Use only one of the two, matching the installed OpenCode version. Run `opencode mcp list` to check
-that the server connects. Relative paths in `command` resolve from OpenCode's working directory, so
-use an absolute path if OpenCode may start elsewhere.
+that the server connects. Relative paths in `command` resolve from the workspace directory (the V2 default `cwd`), so use an
+absolute path if OpenCode may start elsewhere.
+
+`ask` is bypassed by `opencode --auto`; do not run memory sessions with it, or `memory_commit` runs
+without the user seeing the diff. The approval prompt shows the tool arguments, which is why
+`memory_commit` takes the diff.
 
 ## Tests
 

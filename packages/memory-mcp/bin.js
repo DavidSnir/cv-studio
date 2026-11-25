@@ -5,7 +5,13 @@ import { openMemory, resolveMemoryPath } from '@cv-studio/core/memory';
 import { createServer } from './server.js';
 
 const actor = process.env.CV_STUDIO_ACTOR || 'opencode';
-const memory = openMemory({ path: resolveMemoryPath() });
+let memory;
+try {
+  memory = openMemory({ path: resolveMemoryPath() });
+} catch (e) {
+  console.error(`cv-studio-memory-mcp: ${e?.code ?? 'error'}: ${e?.message ?? e}`);
+  process.exit(1);
+}
 const server = createServer({ memory, actor });
 
 let closing = false;
@@ -25,6 +31,7 @@ function shutdown(code) {
 }
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => shutdown(0));
 process.stdin.on('end', () => shutdown(0));
+process.stdin.on('close', () => shutdown(0));
 
 try {
   await server.connect(new StdioServerTransport());
