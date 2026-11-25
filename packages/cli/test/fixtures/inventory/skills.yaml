@@ -1,0 +1,13 @@
+- id: skill-example-python
+  name: Python
+  category: Programming
+  description: Scripting and small tools.
+  evidence_ids: [project-example-router, experience-example-logistics]
+- id: skill-example-sql
+  name: SQL
+  category: Programming
+  evidence_ids: [project-example-router]
+- id: skill-example-chess
+  name: Chess coaching
+  proficiency: beginner
+  evidence_ids: [education-example-university]

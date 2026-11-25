@@ -1,0 +1,41 @@
+- id: experience-example-logistics
+  title: Dispatch Analyst
+  organization: Example Logistics Ltd
+  kind: employment
+  location: Exampleville
+  start_date: "2019-03"
+  end_date: present
+  last_confirmed: "2026-09"
+  context: Small dispatch team serving regional deliveries.
+  responsibilities:
+    - Planned daily delivery routes.
+  contributions:
+    - Wrote a Python script that merged driver availability sheets.
+    - Maintained the route database in SQL.
+  tools: [Python, SQL]
+  outcomes:
+    - value: 30
+      unit: "%"
+      scope: weekly planning time
+      baseline: 10 hours
+      text: Cut weekly planning time by about 30%.
+    - Team delivered on time in most weeks.
+  sources:
+    - kind: self_report
+      supports: Role, dates and scripting duties described by Dana.
+      reference: Interview notes, 2026-09
+      shareable: false
+
+- id: experience-example-intern
+  title: Data Intern
+  organization: Sample Analytics
+  kind: internship
+  start_date: "2018-06"
+  end_date: "2018-09"
+  contributions:
+    - Cleaned survey exports.
+  outcomes:
+    - value: 12
+      unit: reports
+      scope: summer quarter
+  related_ids: [education-example-university]

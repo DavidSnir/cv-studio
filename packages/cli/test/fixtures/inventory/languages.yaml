@@ -1,0 +1,8 @@
+- id: language-example-english
+  name: English
+  proficiency: fluent
+  usage_context: Daily work communication.
+  evidence_ids: [experience-example-logistics]
+- id: language-example-german
+  name: German
+  proficiency: A2

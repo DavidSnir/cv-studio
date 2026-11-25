@@ -1,0 +1,15 @@
+- id: education-example-university
+  institution: Example University
+  qualification: BSc
+  field: Computer Science
+  status: completed
+  start_date: "2015"
+  end_date: "2018"
+  coursework:
+    - Algorithms
+    - Databases
+  activities:
+    - Chess club treasurer
+  outcomes:
+    - Graduated with a thesis on route planning.
+  related_ids: [volunteering-example-library]

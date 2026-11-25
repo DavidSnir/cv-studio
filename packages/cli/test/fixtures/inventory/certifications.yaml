@@ -1,0 +1,12 @@
+- id: certification-example-db
+  name: Example Database Associate
+  issuer: Example Certification Board
+  issued_date: "2020-05"
+  expiry_date: "2023-05"
+  status: expired
+  credential_url: https://example.invalid/cert/123
+  description: Entry-level database administration exam.
+- id: certification-example-cloud
+  name: Example Cloud Practitioner
+  issuer: Example Certification Board
+  status: in_progress
