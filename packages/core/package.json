@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     "./memory": "./memory/index.js",
-    "./engine": "./engine/index.js"
+    "./engine": "./engine/index.js",
+    "./generate": "./generate/index.js"
   },
   "engines": {
     "node": ">=22.14.0"

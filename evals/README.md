@@ -121,6 +121,8 @@ integer 1–5 with a one-sentence reason, through `engine.complete` with a zod s
 }
 ```
 
+Engine-check exit codes: 0 all vacancies ok; 1 any vacancy failed or timed out (or bad arguments, e.g. an unknown `--only` id, which writes no file); 2 stopped early on `quota`, `auth`, `aborted` or `unavailable`.
+
 A run that stops on `quota` records what finished and is resumable (`--only <ids>`), so free-model
 limits do not lose work. A stopped run is a partial result: the vacancy that stopped it keeps its
 non-`ok` status and the later ones are absent, so `summary.completed` < `summary.total`. `no_memory` marks
