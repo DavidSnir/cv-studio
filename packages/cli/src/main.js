@@ -58,6 +58,12 @@ export async function run(argv, io) {
       io.err(`cvs: ${e.message}\n`);
       return 1;
     }
+    // Expected file system problems (missing, locked or protected files) get no stack trace.
+    if (typeof e?.code === 'string' && /^E[A-Z]+$/.test(e.code) && e.syscall) {
+      const target = e.path ? ` (${e.path})` : '';
+      io.err(`cvs: ${e.code}: cannot ${e.syscall}${target}.\n`);
+      return 1;
+    }
     throw e;
   }
 }

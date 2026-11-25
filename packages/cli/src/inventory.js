@@ -1,12 +1,15 @@
 // Maps parsed YAML inventory files (agent/docs/data-model.md) to @cv-studio/core/memory
-// operations. Pure: no file access, no database. `expected` is counted straight from the YAML
-// by countExpected(); `mapped` is counted from the operations produced, so a dropped item shows
-// up as a difference between the two.
+// operations. Pure: no file access, no database.
+//
+// Counting: `expected` is counted straight from the YAML (countExpected) minus the items the
+// mapper itself reported as not mapped or as errors; `mapped` is counted from the operations.
+// So after reporting, a difference between the two always means a bug, never a known loss.
+// Every value that is present but not taken is either kept in `extra` or reported in `unmapped`.
 
 import { FACT_FIELDS, RESERVED_KEYS, singular } from './names.js';
 
 const CONTROL_RE = /[\p{Cc}\p{Zl}\p{Zp}]/u;
-const ESTIMATE_RE = /~|\b(approx\w*|about|roughly|estimat\w*)\b/i;
+export const ESTIMATE_RE = /~|\b(approx\w*|about|roughly|estimat\w*)\b/i;
 const OUTCOME_TEXT_KEYS = [
   'text',
   'statement',
@@ -17,6 +20,17 @@ const OUTCOME_TEXT_KEYS = [
   'name',
   'label',
 ];
+const OUTCOME_KEYS = new Set([
+  ...OUTCOME_TEXT_KEYS,
+  'value',
+  'unit',
+  'scope',
+  'baseline',
+  'estimate',
+  'estimated',
+  'approximate',
+  'details',
+]);
 const LINK_TYPES = ['done_during', 'part_of', 'demonstrates', 'follow_up_of', 'related'];
 const SOURCE_KEYS = ['id', 'kind', 'supports', 'reference', 'shareable'];
 const FACT_ITEM_KEYS = [
@@ -29,10 +43,25 @@ const FACT_ITEM_KEYS = [
   'sources',
   'typed_links',
 ];
+const SKILL_KEYS = new Set([
+  'id',
+  'name',
+  'category',
+  'description',
+  'proficiency',
+  'visibility',
+  'explicit',
+  'evidence_ids',
+  'related_ids',
+  'typed_links',
+  'sources',
+]);
 
 const isMap = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isScalar = (v) => v === null || ['string', 'number', 'boolean'].includes(typeof v);
 const blank = (v) => v === null || v === undefined || (typeof v === 'string' && v.trim() === '');
+const kindOf = (v) => (Array.isArray(v) ? 'list' : isMap(v) ? 'mapping' : typeof v);
+const rep = (key, n) => Array(Math.max(0, n)).fill(key);
 
 // Scalars, lists of scalars, mappings of scalars and lists of such mappings can sit in `extra`.
 export function isSimple(v, depth = 0) {
@@ -57,9 +86,12 @@ const shortVal = (v) =>
       : undefined;
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 
-export function categoryOf(fileName, raw) {
-  if (isMap(raw) && typeof raw.category === 'string' && raw.category) return raw.category;
-  return singular(fileName);
+// A `category:` key is honoured only in files the exporter generated; elsewhere it is plain data.
+export function categoryOf(file, raw) {
+  if (file.generated && isMap(raw) && typeof raw.category === 'string' && raw.category) {
+    return raw.category;
+  }
+  return singular(file.name);
 }
 
 // The mapped items of a file: the list of entries, or the single profile mapping.
@@ -76,8 +108,17 @@ function factItemCount(v) {
   return (Array.isArray(v) ? v : [v]).filter((x) => !blank(x)).length;
 }
 
+const emptyCounts = () => ({
+  entries: {},
+  facts: 0,
+  links: 0,
+  sources: 0,
+  skills: 0,
+  preferences: 0,
+});
+
 export function countExpected(files) {
-  const out = { entries: {}, facts: 0, links: 0, sources: 0, skills: 0, preferences: 0 };
+  const out = emptyCounts();
   for (const file of files) {
     for (const raw of itemsOf(file)) {
       if (!isMap(raw)) continue;
@@ -87,7 +128,7 @@ export function countExpected(files) {
       }
       if (file.name === 'skills') out.skills += 1;
       else {
-        const cat = file.name === 'profile' ? 'profile' : categoryOf(file.name, raw);
+        const cat = file.name === 'profile' ? 'profile' : categoryOf(file, raw);
         out.entries[cat] = (out.entries[cat] ?? 0) + 1;
         for (const key of Object.keys(raw)) {
           if (FACT_FIELDS[key]) out.facts += factItemCount(raw[key]);
@@ -108,7 +149,7 @@ export function countExpected(files) {
 }
 
 export function countMapped(ops) {
-  const out = { entries: {}, facts: 0, links: 0, sources: 0, skills: 0, preferences: 0 };
+  const out = emptyCounts();
   for (const op of ops) {
     if (op.op === 'upsert_entry') {
       out.entries[op.entry.category] = (out.entries[op.entry.category] ?? 0) + 1;
@@ -121,6 +162,17 @@ export function countMapped(ops) {
   return out;
 }
 
+// Removes what the mapper reported as lost (keys: 'facts', 'links', ..., 'entry:<category>').
+function subtract(counts, keys) {
+  for (const key of keys) {
+    if (key.startsWith('entry:')) {
+      const cat = key.slice(6);
+      counts.entries[cat] = (counts.entries[cat] ?? 0) - 1;
+      if (counts.entries[cat] === 0) delete counts.entries[cat];
+    } else counts[key] -= 1;
+  }
+}
+
 class Mapper {
   constructor() {
     this.entryOps = [];
@@ -131,18 +183,36 @@ class Mapper {
     this.prefOps = [];
     this.unmapped = [];
     this.problems = [];
+    this.estimateCandidates = [];
+    this.seen = { node: new Map(), preference: new Map(), fact: new Map(), source: new Map() };
   }
 
-  skip(file, id, field, reason) {
-    this.unmapped.push({ file, id: id ?? null, field, reason });
+  skip(file, id, field, reason, uncounted = []) {
+    this.unmapped.push({ file, id: id ?? null, field, reason, uncounted });
   }
 
-  error(message) {
-    this.problems.push({ level: 'error', message });
+  error(message, uncounted = []) {
+    this.problems.push({ level: 'error', message, uncounted });
   }
 
   warn(message) {
-    this.problems.push({ level: 'warning', message });
+    this.problems.push({ level: 'warning', message, uncounted: [] });
+  }
+
+  // Items dropped because of an error are not expected either.
+  uncount(keys) {
+    this.problems.push({ level: 'none', message: '', uncounted: keys });
+  }
+
+  // Records an ID; false (and an error) when another item already uses it.
+  claim(space, id, where, what) {
+    const earlier = this.seen[space].get(id);
+    if (earlier) {
+      this.error(`${where}: duplicate ${what} id "${id}" (first used at ${earlier}).`);
+      return false;
+    }
+    this.seen[space].set(id, where);
+    return true;
   }
 
   // Dates may be quoted strings, bare numbers (2022) or null.
@@ -167,14 +237,23 @@ class Mapper {
         if (typeof to === 'string' && to !== '') {
           this.linkOps.push({ op: 'add_link', link: { from_id: ownerId, to_id: to, type } });
         } else if (to !== null && to !== undefined) {
-          this.skip(file, ownerId, field, `link target ${JSON.stringify(to)} is not an ID`);
+          const found = to === '' ? 'an empty string' : `a ${kindOf(to)}`;
+          this.skip(file, ownerId, field, `a ${type} link target must be an ID, found ${found}`, [
+            'links',
+          ]);
         }
       }
     };
     add('related_ids', raw.related_ids, 'related');
     if (demonstrates) add('evidence_ids', raw.evidence_ids, 'demonstrates');
-    else if (!blank(raw.evidence_ids) && listLength(raw.evidence_ids) > 0) {
-      this.skip(file, ownerId, 'evidence_ids', 'only skills and languages can demonstrate');
+    else if (listLength(raw.evidence_ids) > 0) {
+      this.skip(
+        file,
+        ownerId,
+        'evidence_ids',
+        'only skills and languages can demonstrate',
+        rep('links', listLength(raw.evidence_ids)),
+      );
     }
     if (raw.typed_links === undefined || raw.typed_links === null) return;
     if (!Array.isArray(raw.typed_links)) {
@@ -188,27 +267,35 @@ class Mapper {
           link: { from_id: ownerId, to_id: item.to, type: item.type },
         });
       } else if (item !== null && item !== undefined) {
-        this.skip(file, ownerId, 'typed_links', 'expected {type, to} with a known link type');
+        this.skip(file, ownerId, 'typed_links', 'expected {type, to} with a known link type', [
+          'links',
+        ]);
       }
     }
   }
 
-  sources(file, ownerId, list, ownerKey = 'entry_id') {
+  sources(file, ownerId, list, where, ownerKey = 'entry_id') {
     if (list === undefined || list === null) return;
     if (!Array.isArray(list)) {
       this.skip(file, ownerId, 'sources', 'expected a list');
       return;
     }
-    for (const item of list) {
+    list.forEach((item, i) => {
       if (!isMap(item)) {
         if (item !== null && item !== undefined) {
-          this.skip(file, ownerId, 'sources', 'a source must be a mapping');
+          this.skip(file, ownerId, 'sources', 'a source must be a mapping', ['sources']);
         }
-        continue;
+        return;
       }
       for (const key of Object.keys(item)) {
         if (!SOURCE_KEYS.includes(key))
           this.skip(file, ownerId, `sources.${key}`, 'unknown source field');
+      }
+      if (typeof item.id === 'string') {
+        if (!this.claim('source', item.id, `${where}.sources[${i}]`, 'source')) {
+          this.uncount(['sources']);
+          return;
+        }
       }
       this.sourceOps.push({
         op: 'upsert_source',
@@ -221,7 +308,7 @@ class Mapper {
           shareable: item.shareable,
         }),
       });
-    }
+    });
   }
 
   structuredOutcome(file, id, field, m) {
@@ -237,12 +324,20 @@ class Mapper {
       text = parts.filter(Boolean).join(' ');
     }
     if (!text) {
-      this.skip(file, id, field, 'outcome mapping has no text and no metric fields');
+      this.skip(file, id, field, 'outcome mapping has no text and no metric fields', ['facts']);
       return null;
     }
-    const estimate = typeof m.estimate === 'boolean' ? m.estimate : ESTIMATE_RE.test(text);
+    // Only an explicit true marks an estimate; the wording of the text is never used.
+    const estimate = [m.estimate, m.estimated, m.approximate].includes(true);
     const hasDetails = 'details' in m && (m.details === null || isMap(m.details));
     const details = hasDetails ? m.details : m;
+    if (hasDetails) {
+      for (const key of Object.keys(m)) {
+        if (!OUTCOME_KEYS.has(key)) {
+          this.skip(file, id, `${field}.${key}`, 'ignored because the outcome has a details field');
+        }
+      }
+    }
     if (value === undefined) {
       this.warn(
         `${file}:${id}: structured outcome without a usable value is stored as plain text.`,
@@ -253,10 +348,11 @@ class Mapper {
         field,
         'outcome mapping has no value; metric and details were not stored',
       );
-      return { text };
+      return { text, estimate: false };
     }
     return {
       text,
+      estimate,
       metric: clean({
         value,
         unit: unit ? shortVal(unit) : undefined,
@@ -268,54 +364,81 @@ class Mapper {
     };
   }
 
-  facts(file, entryId, raw) {
+  factOp(file, entryId, fact, estimate) {
+    this.factOps.push({ op: 'upsert_fact', fact: clean(fact) });
+    if (fact.kind === 'outcome' && !estimate && ESTIMATE_RE.test(fact.text)) {
+      this.estimateCandidates.push({ file, id: entryId, text: fact.text });
+    }
+  }
+
+  facts(file, entryId, raw, where) {
     for (const key of Object.keys(raw)) {
       const kind = FACT_FIELDS[key];
       if (kind) {
+        // team_context is a team fact, not the person's own work.
+        const personal = key === 'team_context' ? false : undefined;
         for (const item of Array.isArray(raw[key]) ? raw[key] : [raw[key]]) {
           if (blank(item)) continue;
           if (isMap(item)) {
             if (kind !== 'outcome') {
-              this.skip(file, entryId, key, 'a mapping is only understood in outcomes');
+              this.skip(file, entryId, key, 'a mapping is only understood in outcomes', ['facts']);
               continue;
             }
             const s = this.structuredOutcome(file, entryId, key, item);
             if (s) {
-              this.factOps.push({
-                op: 'upsert_fact',
-                fact: clean({ entry_id: entryId, kind, text: s.text, metric: s.metric }),
-              });
+              this.factOp(
+                file,
+                entryId,
+                { entry_id: entryId, kind, text: s.text, personal, metric: s.metric },
+                s.estimate,
+              );
             }
           } else if (toText(item) !== undefined) {
-            this.factOps.push({
-              op: 'upsert_fact',
-              fact: { entry_id: entryId, kind, text: toText(item) },
-            });
+            this.factOp(
+              file,
+              entryId,
+              { entry_id: entryId, kind, text: toText(item), personal },
+              false,
+            );
           } else {
-            this.skip(file, entryId, key, 'unsupported list item');
+            this.skip(file, entryId, key, 'unsupported list item', ['facts']);
           }
         }
       } else if (key === 'facts') {
-        this.explicitFacts(file, entryId, raw.facts);
+        this.explicitFacts(file, entryId, raw.facts, where);
       }
     }
   }
 
   // `facts:` is the exact form the exporter falls back to: a list of {kind, text, ...}.
-  explicitFacts(file, entryId, list) {
+  explicitFacts(file, entryId, list, where) {
     if (list === null || list === undefined) return;
     if (!Array.isArray(list)) {
       this.skip(file, entryId, 'facts', 'expected a list');
       return;
     }
-    for (const item of list) {
+    list.forEach((item, i) => {
+      if (item === null || item === undefined) return;
+      const attached = isMap(item)
+        ? [
+            ...rep('sources', listLength(item.sources)),
+            ...rep('links', listLength(item.typed_links)),
+          ]
+        : [];
       if (!isMap(item) || typeof item.text !== 'string' || typeof item.kind !== 'string') {
-        this.skip(file, entryId, 'facts', 'a fact needs kind and text');
-        continue;
+        this.skip(file, entryId, 'facts', 'a fact needs kind and text', ['facts', ...attached]);
+        return;
       }
       for (const key of Object.keys(item)) {
         if (!FACT_ITEM_KEYS.includes(key))
           this.skip(file, entryId, `facts.${key}`, 'unknown fact field');
+      }
+      if (
+        typeof item.id === 'string' &&
+        !this.claim('fact', item.id, `${where}.facts[${i}]`, 'fact')
+      ) {
+        this.uncount(['facts', ...attached]);
+        return;
       }
       this.factOps.push({
         op: 'upsert_fact',
@@ -329,55 +452,75 @@ class Mapper {
           metric: item.metric,
         }),
       });
-      if (item.sources !== undefined || item.typed_links !== undefined) {
+      if (attached.length > 0) {
         if (typeof item.id === 'string') {
           this.links(file, item.id, { typed_links: item.typed_links }, { demonstrates: false });
-          this.sources(file, item.id, item.sources, 'fact_id');
+          this.sources(file, item.id, item.sources, `${where}.facts[${i}]`, 'fact_id');
         } else {
-          this.skip(file, entryId, 'facts', 'sources and links on a fact need the fact id');
+          this.skip(
+            file,
+            entryId,
+            'facts',
+            'sources and links on a fact need the fact id',
+            attached,
+          );
         }
       }
-    }
+    });
   }
 
   extraFields(file, id, raw, { profile, extraKeys }) {
     const extra = {};
-    if (isMap(raw.extra)) {
-      for (const [k, v] of Object.entries(raw.extra)) {
-        if (isSimple(v)) extra[k] = v;
-        else this.skip(file, id, `extra.${k}`, 'value is nested too deeply to store');
+    if (raw.extra !== undefined && raw.extra !== null) {
+      if (!isMap(raw.extra)) {
+        this.skip(file.label, id, 'extra', `expected a mapping, found a ${kindOf(raw.extra)}`);
+      } else {
+        for (const [k, v] of Object.entries(raw.extra)) {
+          if (isSimple(v)) extra[k] = v;
+          else this.skip(file.label, id, `extra.${k}`, 'value is nested too deeply to store');
+        }
       }
     }
     for (const key of Object.keys(raw)) {
-      const reserved = RESERVED_KEYS.has(key) && !(profile && PROFILE_FREE.has(key));
+      let reserved = RESERVED_KEYS.has(key);
+      if (profile && PROFILE_FREE.has(key)) reserved = false;
+      if (key === 'category' && (profile || !file.generated)) reserved = false;
       if (reserved && !extraKeys.has(key)) continue;
       if (isSimple(raw[key])) extra[key] = raw[key];
-      else this.skip(file, id, key, 'value is nested too deeply to store');
+      else this.skip(file.label, id, key, 'value is nested too deeply to store');
     }
     return extra;
   }
 
   entry(file, raw, index, { profile }) {
-    const fileName = file.name;
-    const label = `${file.label}[${index}]`;
+    const where = `${file.label}[${index}]`;
     if (!isMap(raw)) {
-      this.error(`${label}: an entry must be a mapping.`);
+      this.error(`${where}: an entry must be a mapping.`);
       return;
     }
+    const category = profile ? 'profile' : categoryOf(file, raw);
     const id = profile ? 'profile' : raw.id;
     if (typeof id !== 'string' || id === '') {
-      this.error(`${label}: entry has no id.`);
+      this.error(`${where}: entry has no id.`, [`entry:${category}`]);
+      this.dropAttached(raw);
       return;
     }
-    const category = profile ? 'profile' : categoryOf(fileName, raw);
+    if (!this.claim('node', id, where, profile ? 'profile' : 'entry')) {
+      this.uncount([`entry:${category}`]);
+      this.dropAttached(raw);
+      return;
+    }
+    if (profile && raw.id !== undefined) {
+      this.skip(file.label, id, 'id', 'the profile id is always "profile"');
+    }
     const extraKeys = new Set();
 
-    // First present key wins; later aliases are kept in extra so nothing is lost.
+    // First scalar key wins; other aliases, and values that are not scalars, stay in extra.
     const pick = (keys) => {
       let chosen;
       for (const k of keys) {
         if (blank(raw[k])) continue;
-        if (chosen === undefined) chosen = k;
+        if (chosen === undefined && toText(raw[k]) !== undefined) chosen = k;
         else extraKeys.add(k);
       }
       return chosen === undefined ? undefined : raw[chosen];
@@ -394,68 +537,110 @@ class Mapper {
       end_date: this.date(file.label, id, 'end_date', raw.end_date),
       visibility: raw.visibility === null ? undefined : raw.visibility,
       last_confirmed: this.date(file.label, id, 'last_confirmed', raw.last_confirmed),
-      extra: this.extraFields(file.label, id, raw, { profile, extraKeys }),
+      extra: this.extraFields(file, id, raw, { profile, extraKeys }),
     });
     this.entryOps.push({ op: 'upsert_entry', entry });
-    this.facts(file.label, id, raw);
+    this.facts(file.label, id, raw, where);
     this.links(file.label, id, raw, { demonstrates: category === 'language' });
-    this.sources(file.label, id, raw.sources);
+    this.sources(file.label, id, raw.sources, where);
+  }
+
+  // Facts, links and sources of a dropped entry or skill are not expected either.
+  dropAttached(raw) {
+    let facts = listLength(raw.facts);
+    for (const key of Object.keys(raw)) if (FACT_FIELDS[key]) facts += factItemCount(raw[key]);
+    const keys = [
+      ...rep('facts', facts),
+      ...rep('links', listLength(raw.related_ids) + listLength(raw.evidence_ids)),
+      ...rep('links', listLength(raw.typed_links)),
+      ...rep('sources', listLength(raw.sources)),
+    ];
+    for (const f of Array.isArray(raw.facts) ? raw.facts.filter(isMap) : []) {
+      keys.push(
+        ...rep('links', listLength(f.typed_links)),
+        ...rep('sources', listLength(f.sources)),
+      );
+    }
+    this.uncount(keys);
   }
 
   skill(file, raw, index) {
-    const label = `${file.label}[${index}]`;
+    const where = `${file.label}[${index}]`;
     if (!isMap(raw)) {
-      this.error(`${label}: a skill must be a mapping.`);
+      this.error(`${where}: a skill must be a mapping.`);
       return;
     }
     if (typeof raw.id !== 'string' || raw.id === '') {
-      this.error(`${label}: skill has no id.`);
+      this.error(`${where}: skill has no id.`, ['skills']);
+      this.dropAttached(raw);
       return;
     }
-    const known = new Set([
-      'id',
-      'name',
-      'category',
-      'description',
-      'proficiency',
-      'visibility',
-      'explicit',
-      'evidence_ids',
-      'related_ids',
-      'typed_links',
-      'sources',
-    ]);
+    if (!this.claim('node', raw.id, where, 'skill')) {
+      this.uncount(['skills']);
+      this.dropAttached(raw);
+      return;
+    }
     for (const key of Object.keys(raw)) {
-      if (!known.has(key)) this.skip(file.label, raw.id, key, 'skills have no field for it');
+      if (!SKILL_KEYS.has(key)) this.skip(file.label, raw.id, key, 'skills have no field for it');
+    }
+    const text = (field) => {
+      if (blank(raw[field])) return undefined;
+      const t = toText(raw[field]);
+      if (t === undefined) {
+        this.skip(file.label, raw.id, field, `expected text, found a ${kindOf(raw[field])}`);
+      }
+      return t;
+    };
+    let explicit = true;
+    if (raw.explicit !== undefined && raw.explicit !== null) {
+      if (typeof raw.explicit === 'boolean') explicit = raw.explicit;
+      else {
+        this.skip(
+          file.label,
+          raw.id,
+          'explicit',
+          'expected true or false; the default true is used',
+        );
+      }
     }
     this.skillOps.push({
       op: 'upsert_skill',
       skill: clean({
         id: raw.id,
-        name: toText(raw.name),
-        category: blank(raw.category) ? undefined : toText(raw.category),
-        explicit: typeof raw.explicit === 'boolean' ? raw.explicit : true,
-        proficiency: blank(raw.proficiency) ? undefined : toText(raw.proficiency),
-        description: blank(raw.description) ? undefined : toText(raw.description),
+        name: text('name'),
+        category: text('category'),
+        explicit,
+        proficiency: text('proficiency'),
+        description: text('description'),
         visibility: raw.visibility === null ? undefined : raw.visibility,
       }),
     });
     this.links(file.label, raw.id, raw, { demonstrates: true });
     if (listLength(raw.sources) > 0) {
-      this.skip(file.label, raw.id, 'sources', 'sources can only belong to entries and facts');
+      this.skip(
+        file.label,
+        raw.id,
+        'sources',
+        'sources can only belong to entries and facts',
+        rep('sources', listLength(raw.sources)),
+      );
     }
   }
 
   preference(file, raw, index) {
-    const label = `${file.label}[${index}]`;
+    const where = `${file.label}[${index}]`;
     if (!isMap(raw)) {
-      this.error(`${label}: a preference must be a mapping.`);
+      this.error(`${where}: a preference must be a mapping.`);
       return;
     }
     for (const key of Object.keys(raw)) {
       if (!['id', 'rule', 'scope', 'active'].includes(key)) {
         this.skip(file.label, raw.id ?? null, key, 'unknown preference field');
       }
+    }
+    if (typeof raw.id === 'string' && !this.claim('preference', raw.id, where, 'preference')) {
+      this.uncount(['preferences']);
+      return;
     }
     this.prefOps.push({
       op: 'upsert_preference',
@@ -485,7 +670,7 @@ class Mapper {
 // Keys that stay ordinary contact data in profile.yaml although entries read them specially.
 export const PROFILE_FREE = new Set(['name', 'institution', 'issuer', 'issued_date', 'date']);
 
-// files: [{ name: 'projects', label: 'projects.yaml', data }] in any order.
+// files: [{ name: 'projects', label: 'projects.yaml', generated, data }] in any order.
 export function mapInventory(files) {
   const m = new Mapper();
   for (const file of [...files].sort((a, b) => a.name.localeCompare(b.name))) m.file(file);
@@ -497,11 +682,15 @@ export function mapInventory(files) {
     ...m.sourceOps,
     ...m.prefOps,
   ];
+  const expected = countExpected(files);
+  for (const u of m.unmapped) subtract(expected, u.uncounted);
+  for (const p of m.problems) subtract(expected, p.uncounted);
   return {
     ops,
-    expected: countExpected(files),
+    expected,
     mapped: countMapped(ops),
     unmapped: m.unmapped,
-    problems: m.problems,
+    problems: m.problems.filter((p) => p.level !== 'none'),
+    estimateCandidates: m.estimateCandidates,
   };
 }

@@ -10,7 +10,7 @@
     "node": ">=22.14.0"
   },
   "scripts": {
-    "test": "node --test --disable-warning=ExperimentalWarning"
+    "test": "node --test --disable-warning=ExperimentalWarning test/*.test.js"
   },
   "dependencies": {
     "@cv-studio/core": "*",

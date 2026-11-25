@@ -89,7 +89,7 @@ test('list and text fields become facts of the right kind, in file order', () =>
   );
 });
 
-test('structured outcomes become one fact with a metric; estimate comes from the text', () => {
+test('structured outcomes become one fact with a metric; estimate only from an explicit field', () => {
   const approx = {
     value: 30,
     unit: '%',
@@ -111,14 +111,179 @@ test('structured outcomes become one fact with a metric; estimate comes from the
     unit: '%',
     scope: 'planning',
     baseline: '10 h',
-    estimate: true,
+    estimate: false,
     details: approx,
   });
   assert.equal(facts[1].text, '5 reports — q3');
   assert.equal(facts[1].metric.estimate, false);
-  assert.equal(facts[2].metric.estimate, true);
+  assert.equal(facts[2].metric.estimate, false, 'wording is never interpreted');
   assert.equal(facts[3].metric, undefined);
   assert.deepEqual(r.expected, r.mapped);
+  // The wording is only reported, as candidates to mark.
+  assert.deepEqual(
+    r.estimateCandidates.map((c) => c.text),
+    ['Cut it by about 30%.', 'Roughly ~8 children.'],
+  );
+});
+
+test('estimate is true only for an explicit true in estimate, estimated or approximate', () => {
+  const r = mapInventory([
+    file('experience', [
+      {
+        id: 'e-one',
+        title: 'T',
+        outcomes: [
+          { value: 1, text: 'A', estimate: true },
+          { value: 2, text: 'B', estimated: true },
+          { value: 3, text: 'C', approximate: true },
+          { value: 4, text: 'about D', estimate: false },
+        ],
+      },
+    ]),
+  ]);
+  const estimates = ops(r, 'upsert_fact').map((o) => o.fact.metric.estimate);
+  assert.deepEqual(estimates, [true, true, true, false]);
+  assert.equal(r.estimateCandidates.length, 1);
+});
+
+test('team_context is a context fact with personal: false', () => {
+  const r = mapInventory([
+    file('projects', [{ id: 'p-one', title: 'One', context: 'Mine', team_context: 'Ours' }]),
+  ]);
+  const facts = ops(r, 'upsert_fact').map((o) => o.fact);
+  assert.deepEqual(
+    facts.map((f) => [f.kind, f.text, f.personal]),
+    [
+      ['context', 'Mine', undefined],
+      ['context', 'Ours', false],
+    ],
+  );
+});
+
+test('duplicate IDs are errors: within a file, across files, against the profile', () => {
+  const r = mapInventory([
+    file('profile', { name: 'Dana' }),
+    file('projects', [
+      { id: 'p-one', title: 'One' },
+      { id: 'p-one', title: 'Again' },
+      { id: 'profile', title: 'Clash' },
+    ]),
+    file('awards', [{ id: 'p-one', title: 'Across files' }]),
+    file('skills', [{ id: 'p-one', name: 'Skill clash' }]),
+  ]);
+  const errors = r.problems.filter((p) => p.level === 'error');
+  assert.equal(errors.length, 4);
+  assert.ok(errors.every((e) => /duplicate/.test(e.message)));
+  // The duplicates are not mapped and not expected, so the counts still agree.
+  assert.deepEqual(r.expected, r.mapped);
+});
+
+test('duplicate preference, fact and source IDs are errors', () => {
+  const r = mapInventory([
+    file('preferences', [
+      { id: 'no-fluff', rule: 'a', scope: 'style' },
+      { id: 'no-fluff', rule: 'b', scope: 'style' },
+    ]),
+    file('projects', [
+      {
+        id: 'p-one',
+        title: 'One',
+        facts: [
+          {
+            id: 'p-one.f1',
+            kind: 'other',
+            text: 'a',
+            sources: [{ id: 'p-one.f1.s1', kind: 'k', supports: 's' }],
+          },
+          { id: 'p-one.f1', kind: 'other', text: 'b' },
+          {
+            id: 'p-one.f2',
+            kind: 'other',
+            text: 'c',
+            sources: [{ id: 'p-one.f1.s1', kind: 'k', supports: 's' }],
+          },
+        ],
+        sources: [{ id: 'p-one.s1', kind: 'k', supports: 's' }],
+      },
+    ]),
+  ]);
+  const errors = r.problems.filter((p) => p.level === 'error').map((p) => p.message);
+  assert.equal(errors.length, 3, errors.join('\n'));
+  assert.ok(errors.some((m) => /preference id/.test(m)));
+  assert.ok(errors.some((m) => /fact id/.test(m)));
+  assert.ok(errors.some((m) => /source id/.test(m)));
+  assert.deepEqual(r.expected, r.mapped);
+});
+
+test('values that are present but not taken are kept in extra or reported', () => {
+  const r = mapInventory([
+    file('profile', { id: 'x', name: 'Dana' }),
+    file('projects', [
+      {
+        id: 'p-one',
+        title: { nested: 'x' },
+        name: 'Real title',
+        organization: ['a', 'b'],
+        issuer: 'Board',
+        extra: 'not a mapping',
+        outcomes: [{ value: 1, text: 'T', details: { a: 1 }, stray: 'lost' }],
+      },
+    ]),
+    file('skills', [
+      {
+        id: 's-one',
+        name: ['x'],
+        category: { a: 1 },
+        proficiency: ['b'],
+        description: { c: 1 },
+        explicit: 'yes',
+      },
+    ]),
+  ]);
+  const project = ops(r, 'upsert_entry').find((o) => o.entry.id === 'p-one').entry;
+  assert.equal(project.title, 'Real title');
+  assert.equal(project.organization, 'Board');
+  assert.deepEqual(project.extra.title, { nested: 'x' });
+  assert.deepEqual(project.extra.organization, ['a', 'b']);
+  const fields = r.unmapped.map((u) => `${u.id}:${u.field}`);
+  for (const f of [
+    'profile:id',
+    'p-one:extra',
+    'p-one:outcomes.stray',
+    's-one:name',
+    's-one:category',
+    's-one:proficiency',
+    's-one:description',
+    's-one:explicit',
+  ]) {
+    assert.ok(fields.includes(f), `${f} should be reported: ${fields.join(', ')}`);
+  }
+  assert.equal(ops(r, 'upsert_skill')[0].skill.explicit, true, 'not coerced from "yes"');
+});
+
+test('category: is honoured only in generated files; otherwise it stays in extra', () => {
+  const entries = [{ id: 'x-one', title: 'X', category: 'volunteering' }];
+  const hand = mapInventory([file('projects', entries)]);
+  assert.equal(ops(hand, 'upsert_entry')[0].entry.category, 'project');
+  assert.equal(ops(hand, 'upsert_entry')[0].entry.extra.category, 'volunteering');
+  const generated = mapInventory([{ ...file('projects', entries), generated: true }]);
+  assert.equal(ops(generated, 'upsert_entry')[0].entry.category, 'volunteering');
+  assert.deepEqual(generated.expected, generated.mapped);
+});
+
+test('unquoted numeric dates and null fields', () => {
+  const r = mapInventory([
+    file('projects', [
+      { id: 'a-one', title: 'A', start_date: 2022, end_date: null, last_confirmed: 2026 },
+      { id: 'b-one', title: 'B' },
+    ]),
+  ]);
+  const [a, b] = ops(r, 'upsert_entry').map((o) => o.entry);
+  assert.equal(a.start_date, '2022');
+  assert.equal(a.last_confirmed, '2026');
+  assert.equal(a.end_date, undefined, 'null is the same as missing');
+  assert.equal(b.end_date, undefined);
+  assert.equal(r.unmapped.length, 0);
 });
 
 test('links: related_ids always, evidence_ids only from skills and languages', () => {
@@ -135,13 +300,13 @@ test('links: related_ids always, evidence_ids only from skills and languages', (
     'p-one>related>e-one',
     's-one>demonstrates>p-one',
   ]);
-  // The evidence_ids of the project is reported and shows as a count difference.
-  assert.equal(r.expected.links, 4);
+  // The evidence_ids of the project is reported and left out of the expected count.
+  assert.equal(r.expected.links, 3);
   assert.equal(r.mapped.links, 3);
   assert.ok(r.unmapped.some((u) => u.id === 'p-one' && u.field === 'evidence_ids'));
 });
 
-test('unmappable items are reported, and countable ones show as differences', () => {
+test('unmappable items are reported and excluded from the expected counts', () => {
   const r = mapInventory([
     file('projects', [
       {
@@ -157,7 +322,7 @@ test('unmappable items are reported, and countable ones show as differences', ()
   ]);
   const fields = r.unmapped.map((u) => `${u.id}:${u.field}`).sort();
   assert.deepEqual(fields, ['p-one:contributions', 'p-one:deep', 's-one:sources', 's-one:usage']);
-  assert.notDeepEqual(r.expected, r.mapped);
+  assert.deepEqual(r.expected, r.mapped);
 });
 
 test('structure problems are errors', () => {
