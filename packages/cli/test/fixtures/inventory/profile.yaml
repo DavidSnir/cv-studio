@@ -1,0 +1,9 @@
+# Synthetic data: an invented person.
+name: Dana Example
+city: Exampleville
+country: Examplestan
+email: dana@example.invalid
+phone: null
+links:
+  - label: Portfolio
+    url: https://example.invalid/dana

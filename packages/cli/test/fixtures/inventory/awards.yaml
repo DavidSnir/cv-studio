@@ -1,0 +1,6 @@
+- id: award-example-dispatch
+  name: Dispatch Team Award
+  issuer: Example Logistics Ltd
+  date: "2022-12"
+  criteria: On-time delivery rate.
+  description: Recognised the dispatch team for on-time delivery.

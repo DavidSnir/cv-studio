@@ -1,0 +1,46 @@
+- id: project-example-router
+  title: Route Planner
+  start_date: "2021"
+  end_date: "2022-05"
+  related_ids: [experience-example-logistics]
+  context: Built after hours to speed up daily planning.
+  problem: Routes were drawn by hand every morning.
+  personal_role: Sole developer.
+  contributions:
+    - Implemented a greedy route heuristic in Python.
+    - Wrote the SQL queries behind the stop list.
+  methods:
+    - Compared the heuristic with manual routes on 20 sample days.
+  tools: [Python, SQL]
+  team_context: One coordinator reviewed the routes.
+  outcomes:
+    - value: 15
+      unit: minutes
+      scope: per route
+      baseline: 40 minutes
+      estimate: true
+      description: Saved roughly 15 minutes per route in testing.
+  links:
+    - label: Repository
+      url: https://example.invalid/router
+  sources:
+    - kind: repository
+      supports: Code authorship of the heuristic.
+      reference: https://example.invalid/router
+      shareable: true
+  unmappable_blob:
+    stage:
+      owners:
+        - name: nested
+          roles: [too, deep]
+
+- id: project-example-secret
+  title: Internal Audit Helper
+  visibility: private
+  start_date: "2023"
+  contributions:
+    - Automated a confidential audit checklist.
+  sources:
+    - kind: document
+      supports: Confidential work description.
+      reference: private-folder/audit.md
