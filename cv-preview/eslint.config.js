@@ -21,8 +21,8 @@ export default [
     languageOptions: { globals: globals.browser },
   },
   {
-    // page.evaluate() callbacks run in the browser, so these files also see DOM globals.
-    files: ['cli/**/*.js', 'server/**/*.js', 'tests/**/*.spec.js'],
+    // page.evaluate() callbacks in specs run in the browser.
+    files: ['tests/**/*.spec.js'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
 ];
