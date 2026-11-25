@@ -121,6 +121,7 @@ export function createJobSearchLibrary(directory, { run = createJobSearchRunner(
       const route = url.pathname.slice(prefix.length);
       if (request.method === 'GET') {
         if (route === '/status' && !url.search) operation = 'status';
+        else if (route === '/tracker' && !url.search) operation = 'tracker';
         else if (route === '/saved') {
           const allowed = new Set(['query', 'company', 'location', 'seniority', 'sort', 'page']);
           if ([...url.searchParams.keys()].some((key) => !allowed.has(key)) || [...allowed].some((key) => url.searchParams.getAll(key).length > 1)) throw fail(400, 'filter', 'Unsupported saved-job filter.');
@@ -131,19 +132,23 @@ export function createJobSearchLibrary(directory, { run = createJobSearchRunner(
           operation = 'detail'; payload.identity = route.slice('/detail/'.length);
         } else throw fail(404, 'route', 'That job-search operation is unavailable.');
       } else {
-        if (!['/search', '/remove'].includes(route) || url.search) throw fail(404, 'route', 'That job-search operation is unavailable.');
+        if (!['/search', '/remove', '/track', '/untrack'].includes(route) || url.search) throw fail(404, 'route', 'That job-search operation is unavailable.');
         if (!/^application\/json(?:;|$)/i.test(request.headers['content-type'] || '')) throw fail(415, 'content_type', 'Send JSON from Job search.');
         if (Number(request.headers['content-length']) > 8000) throw fail(413, 'request_limit', 'Job-search options are too large.');
         payload = await readBody(request);
         operation = route.slice(1);
-        const allowed = new Set(operation === 'remove' ? ['identity', 'removal_approved'] : ['keywords', 'country', 'pages', 'max_requests', 'search_approved']);
+        const allowed = new Set({ remove: ['identity', 'removal_approved'], track: ['identity', 'status', 'event_date', 'note'],
+          untrack: ['identity', 'event_id'] }[operation] || ['keywords', 'country', 'pages', 'max_requests', 'search_approved']);
         if (Object.keys(payload).some((key) => !allowed.has(key))) throw fail(400, 'option', 'Unsupported search option.');
         if (operation === 'remove') {
           if (payload.removal_approved !== true) throw fail(400, 'approval_required', 'Confirm removal of this saved opportunity.');
           if (typeof payload.identity !== 'string' || !/^[a-f0-9]{64}$/.test(payload.identity)) throw fail(400, 'invalid_identity', 'Select a saved job from the list.');
-        } else if (payload.search_approved !== true) throw fail(400, 'approval_required', 'Approve this credit-using search first.');
-        if (mutating) throw fail(409, 'mutation_running', 'A search or removal is already running. Wait before changing saved jobs.');
-        mutating = ownsMutation = true;
+        } else if (operation === 'search' && payload.search_approved !== true) throw fail(400, 'approval_required', 'Approve this credit-using search first.');
+        // Tracker edits are small independent SQLite writes and may run during a search.
+        if (operation === 'search' || operation === 'remove') {
+          if (mutating) throw fail(409, 'mutation_running', 'A search or removal is already running. Wait before changing saved jobs.');
+          mutating = ownsMutation = true;
+        }
       }
       send(200, await run(operation, payload, { signal: controller.signal }));
     } catch (error) {

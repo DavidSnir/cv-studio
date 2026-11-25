@@ -253,3 +253,43 @@ def test_real_cv_preview_http_runner_to_python_uses_synthetic_db_and_filters_dot
         timeout=30,
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_tracker_records_dated_history_and_survives_job_removal(database):
+    key, _ = database.save_job(Job("comeet", "Synthetic DevOps", URL, company="Fictional Labs"))
+    settings = settings_for(database)
+    assert dispatch("tracker", {}, settings)["items"] == []
+    dispatch("track", {"identity": key, "status": "applied", "event_date": "2026-11-03"}, settings)
+    data = dispatch(
+        "track",
+        {"identity": key, "status": "interview", "event_date": "2026-11-20", "note": "Phone"},
+        settings,
+    )
+    (item,) = data["items"]
+    assert (item["status"], item["status_date"], item["company"]) == (
+        "interview",
+        "2026-11-20",
+        "Fictional Labs",
+    )
+    assert [e["status"] for e in item["events"]] == ["applied", "interview"]
+    dispatch("remove", {"identity": key, "removal_approved": True}, settings)
+    assert dispatch("tracker", {}, settings)["items"][0]["title"] == "Synthetic DevOps"
+    event_id = item["events"][1]["id"]
+    after = dispatch("untrack", {"identity": key, "event_id": event_id}, settings)
+    assert after["items"][0]["status"] == "applied"
+    assert dispatch("untrack", {"identity": key}, settings)["items"] == []
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"identity": "a" * 64, "status": "hired", "event_date": "2026-11-03"},
+        {"identity": "a" * 64, "status": "applied", "event_date": "2026-13-45"},
+        {"identity": "a" * 64, "status": "applied", "event_date": "yesterday"},
+        {"identity": "a" * 64, "status": "applied", "event_date": "2026-11-03", "note": 5},
+    ],
+)
+def test_track_validates_status_date_and_note_before_io(payload, tmp_path):
+    with pytest.raises(PreviewError):
+        dispatch("track", payload, Settings(database=tmp_path / "uncreated.sqlite3"))
+    assert not (tmp_path / "uncreated.sqlite3").exists()

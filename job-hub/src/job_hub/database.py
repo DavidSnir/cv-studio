@@ -9,6 +9,7 @@ from job_hub.models import DiscoveryError, Job, SearchResult
 
 JOB_FIELDS = tuple(field.name for field in fields(Job))
 APPLICATION_ID = 0x434A4801
+TRACK_STATUSES = ("interested", "applied", "interview", "offer", "rejected", "withdrawn")
 
 
 def timestamp():
@@ -65,6 +66,14 @@ class Database:
                 identity TEXT NOT NULL REFERENCES jobs(identity),
                 result_id INTEGER NOT NULL REFERENCES search_results(id),
                 PRIMARY KEY(identity,result_id)
+            );
+            CREATE TABLE IF NOT EXISTS tracked_jobs (
+                identity TEXT PRIMARY KEY, title TEXT NOT NULL, company TEXT,
+                job_url TEXT, apply_url TEXT, created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS tracking_events (
+                id INTEGER PRIMARY KEY, identity TEXT NOT NULL REFERENCES tracked_jobs(identity),
+                status TEXT NOT NULL, event_date TEXT NOT NULL, note TEXT, created_at TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS job_source_seen ON jobs(source,last_seen);
             CREATE UNIQUE INDEX IF NOT EXISTS published_identity
@@ -250,6 +259,79 @@ class Database:
                     )
                 ]
             result.append(item)
+        return result
+
+    def track(self, identity, status, event_date, note=None):
+        """Record a dated status change. Tracking rows keep a snapshot so they survive job removal."""
+        if status not in TRACK_STATUSES:
+            raise ValueError("Unsupported tracking status")
+        with self.connection:
+            if not self.connection.execute(
+                "SELECT 1 FROM tracked_jobs WHERE identity=?", (identity,)
+            ).fetchone():
+                job = self.connection.execute(
+                    "SELECT title,company,job_url,apply_url FROM jobs WHERE identity=?",
+                    (identity,),
+                ).fetchone()
+                if job is None:
+                    return False
+                self.connection.execute(
+                    "INSERT INTO tracked_jobs VALUES(?,?,?,?,?,?)",
+                    (identity, job["title"], job["company"], job["job_url"],
+                     job["apply_url"], timestamp()),
+                )
+            self.connection.execute(
+                "INSERT INTO tracking_events(identity,status,event_date,note,created_at) "
+                "VALUES(?,?,?,?,?)",
+                (identity, status, event_date, note or None, timestamp()),
+            )
+        return True
+
+    def untrack(self, identity):
+        with self.connection:
+            self.connection.execute("DELETE FROM tracking_events WHERE identity=?", (identity,))
+            cursor = self.connection.execute(
+                "DELETE FROM tracked_jobs WHERE identity=?", (identity,)
+            )
+        return cursor.rowcount == 1
+
+    def remove_event(self, event_id):
+        with self.connection:
+            row = self.connection.execute(
+                "SELECT identity FROM tracking_events WHERE id=?", (event_id,)
+            ).fetchone()
+            if row is None:
+                return False
+            self.connection.execute("DELETE FROM tracking_events WHERE id=?", (event_id,))
+            if not self.connection.execute(
+                "SELECT 1 FROM tracking_events WHERE identity=?", (row["identity"],)
+            ).fetchone():
+                self.connection.execute(
+                    "DELETE FROM tracked_jobs WHERE identity=?", (row["identity"],)
+                )
+        return True
+
+    def tracker(self):
+        """Tracked jobs with their dated history; current status is the latest event."""
+        items = {}
+        for row in self.connection.execute("SELECT * FROM tracked_jobs"):
+            items[row["identity"]] = {**dict(row), "events": []}
+        for event in self.connection.execute(
+            "SELECT id,identity,status,event_date,note FROM tracking_events "
+            "ORDER BY event_date,id"
+        ):
+            if event["identity"] in items:
+                items[event["identity"]]["events"].append(
+                    {k: event[k] for k in ("id", "status", "event_date", "note")}
+                )
+        result = []
+        for item in items.values():
+            if not item["events"]:
+                continue
+            latest = item["events"][-1]
+            item["status"], item["status_date"] = latest["status"], latest["event_date"]
+            result.append(item)
+        result.sort(key=lambda item: (item["status_date"], item["created_at"]), reverse=True)
         return result
 
     def job_page(self, *, page=1, page_size=20, sort="last_seen", **filters):

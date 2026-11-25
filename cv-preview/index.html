@@ -102,13 +102,13 @@
           <h2 id="job-run-title">Latest search</h2><p id="job-run-summary"></p>
           <details><summary>Queries, source failures, and limits</summary><div id="job-run-coverage"></div></details>
         </section>
-        <div class="js-list-heading"><div class="js-modes" role="group" aria-label="Job results view"><button id="job-show-latest" type="button" aria-pressed="false" disabled>Latest search</button><button id="job-show-saved" type="button" aria-pressed="true">Saved jobs · no credits</button></div><button id="job-reload" type="button" class="text-button">Reload saved jobs</button></div>
+        <div class="js-list-heading"><div class="js-modes" role="group" aria-label="Job results view"><button id="job-show-latest" type="button" aria-pressed="false" disabled>Latest search</button><button id="job-show-saved" type="button" aria-pressed="true">Saved jobs · no credits</button><button id="job-show-tracker" type="button" aria-pressed="false">Tracker</button></div><button id="job-reload" type="button" class="text-button">Reload saved jobs</button></div>
         <form id="job-saved-filters" class="js-filters" role="search" aria-label="Filter saved jobs">
           <label>Saved keywords<input name="query" type="search" maxlength="500" placeholder="Keywords in title or description" /></label>
           <label>Company<input name="company" type="text" maxlength="500" /></label>
           <label>Saved location<input name="location" type="text" maxlength="500" placeholder="e.g. Israel" /></label>
           <label>Seniority<select name="seniority" aria-label="Seniority"><option value="">Any / unknown included</option><option value="Junior">Junior</option><option value="Mid">Mid</option><option value="Senior">Senior</option></select></label>
-          <label>Saved sort<select name="sort" aria-label="Saved sort"><option value="last_seen">Last seen</option><option value="first_seen">First seen</option></select></label>
+          <label>Saved sort<select name="sort" aria-label="Saved sort"><option value="first_seen">Date found (newest first)</option><option value="last_seen">Last seen (newest first)</option></select></label>
           <button class="button button-secondary" type="submit">Filter saved jobs</button>
         </form>
         <div class="js-list-summary"><h2 id="job-results-title">Saved opportunities</h2><span>Postings are unverified unless explicitly confirmed. Coverage is never exhaustive.</span></div>
