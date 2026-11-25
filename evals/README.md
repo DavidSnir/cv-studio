@@ -68,7 +68,8 @@ All names, organizations, e-mails (`@example.com`), phones (`+972-50-000-…`) a
 
 **Keyword rule** (shared by fixtures and graders): `keywords` are *alternatives*; a requirement is
 matched when any one keyword matches. Matching is case-insensitive and whole-word (word boundaries on
-both sides; `+`, `#` and `.` count as part of a word, so `c++`, `c#`, `.net` and `b.sc.` work); a
+both sides; `+` and `#` count as part of a word, and `.` does when a letter or digit follows it, so
+`c++`, `c#`, `.net` and `b.sc` work while "…SQL." at a sentence end still matches `sql`); a
 trailing `*` makes it a prefix match (`statistic*`, `organis*`). One requirement = one capability: when
 a posting asks for two things (Hebrew *and* English), use two requirements. Keywords of `unsupported`
 requirements also drive the critical `no_unsupported_claims` check on resume.md, so they must be
