@@ -162,7 +162,7 @@ test('skill sources are reported as unmapped, left out of the expected counts, a
 test('--commit is blocked by validation errors', async (t) => {
   const dir = copyFixture(t);
   const certs = path.join(dir, 'certifications.yaml');
-  fs.writeFileSync(certs, fs.readFileSync(certs, 'utf8').replace('  status: expired\n', ''));
+  fs.writeFileSync(certs, fs.readFileSync(certs, 'utf8').replace(/ {2}status: expired\r?\n/, ''));
   const data = tempDir(t);
   const r = await cvs(data, 'memory', 'import', dir, '--commit');
   assert.equal(r.code, 1);
