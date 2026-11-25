@@ -4,7 +4,7 @@
 
 Update this section at every phase boundary and whenever a pending decision is resolved.
 
-- **Phase:** 1 (memory in SQLite) **done**, approved and merged into `main` 2026-11-25 (`9dbb44a`); GitHub Actions green (5 jobs). Next: phase 2 (evals + engine); first decide the engine scope change in §5, then plan its tasks and get the user's approval. The guided memory pass (typed links, `personal` flags, estimates) is a runtime session with the user, any time.
+- **Phase:** 1 (memory in SQLite) **done**, approved and merged into `main` 2026-11-25 (`9dbb44a`); GitHub Actions green (5 jobs). Next: phase 2 (evals + engine): plan its tasks and get the user's approval. The guided memory pass (typed links, `personal` flags, estimates) is a runtime session with the user, any time.
 - **Phase 1 tasks:**
   - Step 0 (lead) **done**: ADR `docs/adr/001-memory-in-sqlite.md`; scope text in the dev command twins and `AGENTS.md`; root npm workspaces (`packages/*` only); `packages/core` skeleton; API contract `packages/core/memory/CONTRACT.md`; `packages` CI job; `/data/` git-ignored.
   - Wave A **merged**: T1 `packages/core/memory`, reviewed and fixed; lead added `list()` and `openMemory({ readOnly: true })`.
@@ -17,7 +17,8 @@ Update this section at every phase boundary and whenever a pending decision is r
 - **Caution:** never check out or merge a commit from before `adbff8f` and then return to `main`: moving from a commit that tracks `agent/inventory/` or `agent/resumes/` to one that doesn't deletes those files from disk. Run `make backup` first if needed.
 - **Follow-ups (phase 1):** verify the MCP permission action name and `ask` prompt in a live OpenCode v2.4.1 session with synthetic data (Wave C); CV Preview editor cannot yet edit skills, fact metrics/sources or fact-level links; add `.gitattributes` (`eol=lf`) because Windows checkouts turn LF into CRLF and cause churn; in the main folder use `npm install`, never `npm ci`, while the studio runs (`npm ci` deleted `cv-preview/node_modules` under the running preview on 2026-11-25; restored).
 - **Follow-ups:** memory `changes`/`proposals` keep private content forever (append-only); design a user-approved "forget" (purge/redact) operation before memory holds anything the user may want erased (T1 review finding 6). One-time Prettier reformat when no parallel work is open (`.prettierignore` skips `agent/` and `job-hub/`); `ruff format` changes 2 files; on Windows, `hc run` scripts need Git's `/usr/bin` first on PATH or `bash` resolves to WSL.
-- **Pending decisions (ask the user; don't guess):** the engine scope change in §5 (optional `claude-cli`/`api` engines) before phase 2.
+- **Decided 2026-11-25:** OpenCode is the only model engine (ADR 002); no `claude-cli` or `api` engine.
+- **Pending decisions (ask the user; don't guess):** none.
 
 Status: proposal (2026-11-25, revised same day). Nothing here is implemented yet. Each section maps
 one part of the system, states what it does today, what is wrong with it, and the best-practice way
@@ -27,9 +28,8 @@ Decisions taken so far:
 
 - **Agent memory moves from YAML to SQLite** with an improved structure, accessed only through
   validated tools (§3.1).
-- **OpenCode stays as the default (free) model engine**, but resume generation becomes a
-  code-controlled pipeline behind a swappable engine interface (§3.2). The Claude Agent SDK is not
-  adopted: Anthropic documents it as API-key (pay-per-token) only.
+- **OpenCode is the only model engine** (ADR 002), but resume generation becomes a
+  code-controlled pipeline behind a small engine interface (§3.2).
 
 ---
 
@@ -95,7 +95,7 @@ cv-studio/
     core/
       memory/      agent memory: SQLite schema, validation, snapshot, propose/commit, history
       generate/    resume pipeline: steps, prompts, schemas, code checks, rendering
-      engine/      model engines behind one interface: opencode (default), claude-cli, api
+      engine/      engine interface: opencode (the only real engine) + a fake for tests
       apps/        applications, resume versions, events, submission attempts
       artifacts/   version folders, PDF export
     memory-mcp/    MCP server exposing core/memory tools to OpenCode and other agents
@@ -256,12 +256,10 @@ Implementations:
 | Engine | Cost | Use |
 | --- | --- | --- |
 | `opencode` (default) | free | `@opencode/client` session per step; no file, shell, or web permissions; the reply must be JSON, validated against the schema, with up to two repair retries carrying the validation errors |
-| `claude-cli` (optional) | Claude subscription | unmodified `claude -p` subprocess under the user's own login, with no tools enabled; documented scripting path; personal low volume only, counts against plan limits |
-| `api` (optional) | pay per token | official Anthropic SDK with native structured outputs and prompt caching; only if the user chooses to pay |
+| `fake` (tests only) | none | deterministic replies from fixtures, so pipeline code is tested without a model |
 
-The Claude Agent SDK is not used: Anthropic's docs direct Agent SDK users to API-key
-authentication, so it gives nothing over the `api` engine for this pipeline. The engine is chosen
-per run (`cvs generate --engine opencode`) and in settings, and recorded with each resume version.
+No other engine is implemented (ADR 002: OpenCode only). The model OpenCode uses is recorded with
+each resume version.
 
 #### Generation pipeline (`core/generate`)
 
@@ -492,7 +490,7 @@ Each phase is independently shippable and keeps all current features working.
 | **0. Safety net** | Change code without fear | Commit/branch the pending work; ESLint + Prettier + ruff format; GitHub Actions running all existing suites; move personal data to git-ignored `data/` with a separate backup | CI green on `main`; `git status` clean; no career data in the code repo |
 | **1. Memory** | SQLite agent memory | npm workspaces + `packages/core`; `core/memory` schema, validation, snapshot, propose/commit, history; `cvs memory import/export`; `memory-mcp` for OpenCode; UI memory editor; guided upgrade to typed links | Import count check passes; OpenCode interview writes only through approved proposals; YAML is read-only |
 | **2. Evals + engine** | Measure before changing generation | Synthetic memory and vacancies in `evals/`; graders; baseline from the current skill; `core/engine` with the `opencode` implementation | Baseline scores recorded; engine returns schema-valid JSON on all eval steps |
-| **3. Generation pipeline** | Code-controlled resumes | `core/generate` steps 1–7; `gaps.md` front matter; `cvs generate`; skill reduced to the interview; regex importer deleted; optional `claude-cli` engine | Pipeline ≥ baseline on evals; every bullet traces to public fact IDs; two-file contract checked in code |
+| **3. Generation pipeline** | Code-controlled resumes | `core/generate` steps 1–7; `gaps.md` front matter; `cvs generate`; skill reduced to the interview; regex importer deleted | Pipeline ≥ baseline on evals; every bullet traces to public fact IDs; two-file contract checked in code |
 | **4. Operational data model** | One source of truth for applications | `studio.sqlite3` with migrations; importer from Job Hub tracker, Telegram store, attempt files; UI and bot read/write through `core/apps`; Python↔Node JSON Schemas with contract tests; config module | Tracker, Telegram, and resume folders show the same applications |
 | **5. Real server** | Stop running on Vite dev | `packages/server` with shared middleware; UI served from `dist`; search as background runs with progress; launcher + `doctor` + health | `make on` runs no Vite; long searches don't hold an HTTP request |
 | **6. Client refactors** | Maintainable UI and bot | Split `bot.js` into flows with persisted state machines, drafting via `core/generate`; UI feature modules + API client + type-check; apply adapter interface with recorded fixtures | No file > ~400 lines; bot survives restarts mid-flow |
@@ -511,8 +509,5 @@ Scope changes this plan requires, each to be recorded as an ADR and reflected in
 `AGENTS.md`, and the project memory before implementation:
 
 - Memory moves from YAML to SQLite; `data-model.md` is rewritten for the new schema.
-- The runtime is no longer "OpenCode-only": OpenCode stays the default engine, with optional
-  `claude-cli` (own subscription, personal low volume) and `api` (pay per token) engines. The
-  current scope text lists "extra model API integration" as out of scope, so the `api` engine
-  stays unimplemented until the user approves it.
+- ~~Optional `claude-cli` and `api` engines~~: declined; the runtime stays OpenCode-only (ADR 002).
 - Separate local server, unified operational database, and the `cvs` CLI.
