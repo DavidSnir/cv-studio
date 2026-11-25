@@ -1,6 +1,6 @@
 # Career inventory data model
 
-Paths in this document are relative to `agent/`. This is a factual inventory, not stored resume wording or a fixed professional profile.
+Paths in this document are relative to `agent/`. The `inventory/` folder is personal data: it is git-ignored and absent from a fresh clone (see "Personal data" in the root README). This is a factual inventory, not stored resume wording or a fixed professional profile.
 
 ## Files and shape
 

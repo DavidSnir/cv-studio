@@ -8,7 +8,7 @@ Ask:
 
 > Help me record my education, experience, projects, and demonstrated skills. Ask focused questions, then show me the proposed YAML changes before saving them.
 
-You can also edit `inventory/*.yaml` directly. The [data model](docs/data-model.md) explains the fields, links, and fictional examples. Category files start as empty lists; `profile.yaml` starts with unset contact fields. Additional categories are optional.
+You can also edit `inventory/*.yaml` directly. The [data model](docs/data-model.md) explains the fields, links, and fictional examples. Your inventory is personal data and is not in the repository, so a fresh clone has no `inventory/` folder: the agent creates it when you approve your first facts, or create it yourself. Missing category files count as empty lists, and `profile.yaml` has unset contact fields until you add them. Additional categories are optional. Back up with `make backup` from the repository root.
 
 Store rich facts: what you personally did, context, dates, tools or methods, scope, results, and available supporting sources. A project can link to an army experience; a skill can link to that project. Your own description can support a claim when no stronger evidence is available.
 

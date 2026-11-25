@@ -175,3 +175,22 @@ test('save requires same-origin, a revision, a valid existing path, and bounded 
   assert.equal((await put('guarded.md', Buffer.from([0xff]), rev)).status, 400);
   assert.equal(await readFile(join(root, 'guarded.md'), 'utf8'), '# Keep');
 });
+
+test('treats a missing resume folder as empty', async () => {
+  const empty = await mkdtemp(join(tmpdir(), 'cv-resumes-missing-'));
+  const middleware = createResumeLibrary(join(empty, 'resumes'));
+  const missing = createServer((request, response) => middleware(request, response, () => { response.writeHead(404); response.end(); }));
+  missing.listen(0, '127.0.0.1');
+  await once(missing, 'listening');
+  try {
+    const url = `http://127.0.0.1:${missing.address().port}/__cv-preview/resumes`;
+    const listing = await fetch(`${url}?path=`);
+    assert.equal(listing.status, 200);
+    assert.deepEqual(await listing.json(), { kind: 'directory', path: '', entries: [] });
+    assert.equal((await fetch(`${url}?path=x.md`)).status, 404);
+  } finally {
+    missing.closeAllConnections();
+    await new Promise((resolve) => missing.close(resolve));
+    await rm(empty, { recursive: true, force: true });
+  }
+});
