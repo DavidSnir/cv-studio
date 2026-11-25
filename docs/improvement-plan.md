@@ -4,13 +4,15 @@
 
 Update this section at every phase boundary and whenever a pending decision is resolved.
 
-- **Phase:** 0 (safety net), not started. Waiting for the user's go-ahead.
-- **Next action:** with approval, branch the pending work, then run CI/lint and the data-folder move as two parallel worktrees (see roadmap, §4).
+- **Phase:** 0 (safety net), in progress on branch `phase-0` (main checkout). `main` is untouched until the user approves the phase result.
+- **Done:** personal data backed up to `%USERPROFILE%\cv-studio-backups\2026-11-25-before-phase-0`; pending code committed; `agent/inventory/` and `agent/resumes/` untracked and git-ignored (files kept on disk).
+- **Merged into `phase-0`:** `phase-0-data` (`make backup`, empty-state handling when no personal data exists, docs) and `phase-0-ci` (ESLint, Prettier config not yet applied, GitHub Actions), each after review and fixes; plus a Job Hub fix limiting preview operations to the `comeet` and `resume` sources.
+- **Verified on a clean checkout of `phase-0`:** all 13 checks pass (CV Preview lint, build, 47 node tests, 66 Playwright tests; Telegram lint and 133 tests; launcher and backup tests; Job Hub 104 tests, ruff, fixture demo). The GitHub workflow has not run yet.
+- **Next action:** user approval of phase 0. Then update `main` with `git branch -f main phase-0` while `phase-0` is checked out (a checkout or merge that moves from a commit tracking the personal data to one that doesn't deletes those files from disk), remove the phase-0 worktrees, and start phase 1.
+- **Follow-ups:** one-time Prettier reformat when no parallel work is open (`.prettierignore` skips `agent/` and `job-hub/`); `ruff format` changes 2 files; on Windows, `hc run` scripts need Git's `/usr/bin` first on PATH or `bash` resolves to WSL.
 - **Pending decisions (ask the user; don't guess):**
-  1. Create herdr-core role templates (`implementer`, `mechanic`, `reviewer`) in `~/.config/herdr-core/templates/`?
-  2. Show workers in a Herdr space (`herdr-app do space.new … --focus false`), or keep them in the background only?
-  3. Which uncommitted changes on `main` belong in the first commit. The untracked `agent/resumes/*` folders are personal data; `job-hub/import_resumes.py` and `cv-preview/src/resume-tracker.js` are the user's in-progress code.
-  4. Scope text in `.claude/commands/cv-studio-dev.md` and its OpenCode twin still says the runtime is "OpenCode-only" and forbids extra model API integration. It stays authoritative until the ADRs in §5 are written.
+  1. Scope text in `.claude/commands/cv-studio-dev.md` and its OpenCode twin still says the runtime is "OpenCode-only" and forbids extra model API integration. It stays authoritative until the ADRs in §5 are written.
+  2. Whether to push `main` to GitHub after the phase is approved; CI can only run there.
 
 Status: proposal (2026-11-25, revised same day). Nothing here is implemented yet. Each section maps
 one part of the system, states what it does today, what is wrong with it, and the best-practice way
