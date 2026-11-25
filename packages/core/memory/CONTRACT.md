@@ -80,6 +80,7 @@ with their evidence IDs, and active preferences. Private items are marked `[priv
 
 ```ts
 get(id) → { type: 'entry'|'fact'|'skill'|'preference', record, facts?, sources?, links: { out, in } } | null
+list({ includePrivate = true } = {}) → { entries, facts, links, sources, skills, preferences }   // every record, ordered by ID
 search(text, { limit = 20, includePrivate = true } = {}) → [{ type, id, entry_id?, snippet }]   // case-insensitive substring
 evidence(skillIdOrName) → { skill, supported: boolean, paths: [{ via: 'link'|'tools', ids: [..] }], warnings: [] }
 validate() → { errors: Issue[], warnings: Issue[] }      // integrity of the stored memory
@@ -104,6 +105,7 @@ before, after, note, proposal_id }`.
 
 ### Privacy of what the methods return
 
+- `list` without private items drops private entries, facts (including those under a private entry), skills and sources, and every link with a private end. Preferences are always returned.
 - `snapshot` and `search` can leave private items out (`includePrivate: false`). `search` with
   `includePrivate: false` also hides public facts under a private entry and private skills.
   `limit` must be a positive integer, otherwise the default applies (as for `history`).

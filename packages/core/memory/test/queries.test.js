@@ -96,3 +96,22 @@ test("link changes are recorded under the link's from_id", () => {
   assert.equal(change.op, 'add_link');
   assert.deepEqual(change.after, { from_id: 'python', to_id: 'widget-tool', type: 'related' });
 });
+
+test('list returns every record, and without private items drops them and their links', () => {
+  const memory = seeded();
+  apply(memory, [
+    entry({ id: 'secret-job', title: 'Secret', visibility: 'private' }),
+    fact({ entry_id: 'secret-job', text: 'Hidden work' }),
+    { op: 'upsert_source', source: { entry_id: 'secret-job', kind: 'note', supports: 'job' } },
+    link('acme-corp', 'secret-job', 'related'),
+  ]);
+  const all = memory.list();
+  assert.ok(all.entries.some((e) => e.id === 'secret-job'));
+  assert.ok(all.links.some((l) => l.to_id === 'secret-job'));
+  const pub = memory.list({ includePrivate: false });
+  assert.ok(!pub.entries.some((e) => e.id === 'secret-job'));
+  assert.ok(!pub.facts.some((f) => f.entry_id === 'secret-job'));
+  assert.ok(!pub.sources.some((s) => s.entry_id === 'secret-job'));
+  assert.ok(!pub.links.some((l) => l.to_id === 'secret-job' || l.from_id === 'secret-job'));
+  assert.ok(pub.entries.some((e) => e.id === 'acme-corp'));
+});

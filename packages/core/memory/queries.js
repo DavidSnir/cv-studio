@@ -91,3 +91,19 @@ export function history(db, { targetId, limit = 50 } = {}) {
   const max = Number.isInteger(limit) && limit > 0 ? limit : 50;
   return store.selectChanges(db, { targetId, limit: max });
 }
+
+// Every record, for callers that need structure rather than the Markdown snapshot (CLI export,
+// CV Preview graph). Without private items, a link is kept only when both ends are visible.
+export function list(state, { includePrivate = true } = {}) {
+  if (includePrivate) return state;
+  const ix = indexState(state);
+  const visible = (id) => !ix.isPrivate(id);
+  return {
+    entries: state.entries.filter((e) => visible(e.id)),
+    facts: state.facts.filter((f) => visible(f.id)),
+    links: state.links.filter((l) => visible(l.from_id) && visible(l.to_id)),
+    sources: state.sources.filter((s) => !ix.isSourcePrivate(s)),
+    skills: state.skills.filter((s) => visible(s.id)),
+    preferences: state.preferences,
+  };
+}
