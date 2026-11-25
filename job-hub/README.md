@@ -13,6 +13,11 @@ CV Preview's separate [Comeet application flow](../cv-preview/README.md#comeet-a
 reviewed answers and an explicitly selected PDF. It does not use this CLI, crawler, or Python bridge
 for form interaction; this backend's no-upload/no-submission boundary remains unchanged.
 
+The optional [Telegram bot](../telegram/README.md) runs scheduled or confirmed Comeet searches through
+CV Preview's local Job Hub bridge, sharing this database and `job-hub/.env`. It delivers each new saved
+job once, and its application path uses CV Preview's separate reviewed-form controller. This backend
+still performs no uploads or submissions and provides no employer-side status.
+
 ## Setup
 
 Requires Python 3.12+. The documented fast path uses [uv](https://docs.astral.sh/uv/). From `job-hub/`:

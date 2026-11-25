@@ -1,11 +1,15 @@
 # Local JavaScript dependencies and build/test output
 node_modules/
+/.local/studio/
 cv-preview/dist/
 cv-preview/playwright-report/
 cv-preview/test-results/
 
 # Personal documents used for local preview testing
 /cv-preview/.local/
+
+# Telegram bot profile, SQLite state, WAL files, and launcher logs
+/telegram/.local/
 
 # Optional personal PDF exports (separate from versioned Markdown artifacts)
 /agent/exports/

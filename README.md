@@ -1,20 +1,19 @@
 # CV Studio
 
-A file-based resume workflow powered by OpenCode. Rich, linked YAML career facts and a job description supplied in chat become a tailored English entry-level resume for Israel, plus a gap report.
+A file-based resume workflow. Rich, linked YAML career facts and a job description supplied in chat become a tailored English entry-level resume for Israel, plus a gap report.
 
-The resume agent remains a file-based workflow with no additional model API integration. An optional, separate [CV Preview app](cv-preview/README.md) provides a local Markdown editor, live HTML preview, and browser or command-line PDF export.
+The resume agent runs in OpenCode. An optional, separate [CV Preview app](cv-preview/README.md) provides a local Markdown editor, live HTML preview, and browser or command-line PDF export. An optional [Telegram bot](telegram/README.md) adds scheduled job digests, interactive browsing, resume drafting through OpenCode, and reviewed Comeet applications.
 
 ## Two workspaces
 
-- **Develop here:** Root `AGENTS.md` and `.opencode/skills/cv-studio-dev/` guide changes to the project. See [CV Preview setup and checks](cv-preview/README.md) for application development.
-- **Run in `agent/`:** Its own `AGENTS.md` and `.opencode/skills/cv-studio-run/` guide inventory collection and resume generation. See the [agent instructions](agent/README.md).
+- **Develop here:** Root `AGENTS.md` routes development tasks. Use OpenCode (`.opencode/skills/cv-studio-dev/`) or Claude Code (`.claude/commands/cv-studio-dev.md`, invoke with `/cv-studio-dev`). See [CV Preview setup and checks](cv-preview/README.md) for application development.
+- **Run in `agent/`:** Its own `AGENTS.md` and `.opencode/skills/cv-studio-run/` guide inventory collection and resume generation (OpenCode only). See the [agent instructions](agent/README.md).
 
-Start a new OpenCode session from the appropriate directory. Parent instructions remain applicable; the instructions explicitly distinguish development from runtime tasks.
+Open the appropriate directory in your AI coding tool. Parent instructions remain applicable; the instructions explicitly distinguish development from runtime tasks.
 
 ## Local setup
 
-Prerequisites: Node.js 22.12+ for CV Preview and Python 3.12+ for Job Hub. PDF export and browser
-checks use an installed Edge or Chrome. Run each command block below from the project root.
+Prerequisites: Node.js 22.12+ for CV Preview, Node.js 22.14+ for the Telegram bot, Python 3.12+ for Job Hub, and an installed Edge or Chrome for PDF export and browser checks. Run each command block below from the project root.
 
 Install CV Preview's dependencies:
 
@@ -59,6 +58,43 @@ npm run dev
 
 Open the printed local URL (normally `http://127.0.0.1:5173/`).
 
+### Turn the whole studio on or off
+
+After local setup **and** [Telegram configuration](telegram/README.md#setup), run from the project root
+with GNU Make installed:
+
+```powershell
+make on       # Start CV Preview and Telegram in the background
+make status   # Show each process and its log location
+make off      # Stop both; preserve all saved data
+make restart  # Reload code and environment settings
+```
+
+Aliases: `make up` / `make start` and `make down` / `make stop`. Without Make, use
+`node scripts/studio.mjs on` (or `off`, `restart`, `status`). Startup checks both packages, the
+Job Hub virtual environment, and Telegram settings before launching. Preview uses
+**http://127.0.0.1:5173/** and refuses to silently switch ports. Repeated `make on` does not start
+duplicate managed processes. If startup fails, newly started services are stopped again.
+Logs and private process-control files live in Git-ignored `.local/studio/`.
+
+Job Hub needs no separate server; the UI and bot invoke it on demand. PDF export and application
+browsers are also started only when needed. Starting Telegram enables its configured digest schedule
+and may run a missed digest within its catch-up window; this can spend Serper credits.
+Startup waits for that catch-up to finish, which can take several minutes; logs show its progress.
+`make off` stops the managed UI and bot, not a shared OpenCode service or your OpenCode editor session.
+It never deletes inventory, resumes, PDFs, profiles, databases, or application-attempt records.
+Save unsaved browser edits and finish any in-flight application before stopping; shutdown cannot recall
+a submission, and uncertain applications must not be resubmitted automatically.
+
+Use one launcher at a time: stop any foreground `npm run dev` / `npm start` processes first.
+If you installed Telegram's optional **CV Studio Telegram** logon task, remove it using
+`telegram/scripts/uninstall-autostart.ps1` before switching to these commands. The Make launcher
+does not adopt other processes, install autostart, or change scheduled tasks. It requires your
+logged-in desktop session for visible application browsers. For UI-only use, the existing
+`cd cv-preview; npm run dev` workflow remains available.
+
+Launcher checks use temporary synthetic services only: `make test-launcher`.
+
 ### Verify the setup
 
 From the project root:
@@ -74,6 +110,11 @@ cd job-hub
 .\.venv\Scripts\python.exe -m pytest -q
 .\.venv\Scripts\python.exe -m ruff check src tests examples main.py
 .\.venv\Scripts\python.exe examples\fixture_demo.py
+```
+
+```powershell
+cd telegram
+npm test
 ```
 
 ## Start using the agent
@@ -133,6 +174,32 @@ For applications, CV Preview provides a separate [Comeet form flow](cv-preview/R
 load a posting, enter answers, select an existing PDF, review, and explicitly approve upload/submission.
 Verification is manual and uncertain submissions are never automatically retried. The search backend
 and CLI remain read-only toward employers.
+
+## Telegram assistant
+
+The optional [Telegram bot](telegram/README.md) puts the same workflow into a private chat: scheduled
+or confirmed manual Comeet searches, saved-job browsing, OpenCode resume drafts and revisions, PDF
+delivery, and Comeet submission after explicit approval of a specific PDF. It uses Job Hub for search
+and saved jobs, and reuses CV Preview's application code and duplicate-attempt records. Job Hub itself
+remains read-only toward employers.
+
+Setup and operation are documented in [telegram/README.md](telegram/README.md). In short:
+
+```powershell
+cd telegram
+npm install
+Copy-Item .env.example .env
+# Edit .env: TELEGRAM_BOT_TOKEN, TELEGRAM_USER_ID, search, schedule, and OpenCode settings.
+npm start
+```
+
+The bot accepts only the configured numeric user ID in a private chat. Contact details live only in
+`telegram/.local/application-profile.json` and are never sent to the drafting model. Required custom
+questions, consent, demographic fields, unsupported widgets, a missing profile, or a changed form
+fall back to a manual application; CAPTCHAs are never automated. Failed searches, drafts, and
+uncertain submissions are not retried automatically. Scheduled digests require a logged-in Windows
+session because the Comeet form opens in a visible browser; install the optional Task Scheduler task
+to start the bot at logon.
 
 ## Research
 

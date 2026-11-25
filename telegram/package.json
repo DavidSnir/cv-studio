@@ -1,0 +1,19 @@
+{
+  "name": "cv-studio-telegram",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local Telegram bot for CV Studio digests, resume drafting, and reviewed Comeet applications.",
+  "engines": {
+    "node": ">=22.14.0"
+  },
+  "scripts": {
+    "start": "node --experimental-sqlite src/index.js",
+    "test": "node --experimental-sqlite --test test/*.test.js"
+  },
+  "dependencies": {
+    "@opencode/client": "2.1.4",
+    "croner": "^10.0.1",
+    "grammy": "^1.46.0"
+  }
+}

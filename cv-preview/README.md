@@ -2,7 +2,7 @@
 
 A local, two-pane Markdown editor and live HTML CV preview, a read-only inventory graph, plus a headless Markdown-to-PDF CLI. Both PDF paths use the same renderer and A4 print styles. The editor includes Editorial and Modern styles, compact spacing, saving to the imported document, Markdown download, and browser PDF export. On narrow screens the panes stack.
 
-The **Job search** tab connects to the [Serper + Comeet Job Hub](../job-hub/README.md) for explicitly requested searches and saved results. A separate [Comeet application flow](#comeet-applications) supports reviewed form answers and an existing PDF. The standalone search CLI remains read-only toward employers.
+The **Job search** tab connects to the [Serper + Comeet Job Hub](../job-hub/README.md) for explicitly requested searches and saved results. A separate [Comeet application flow](#comeet-applications) supports reviewed form answers and an existing PDF. The standalone search CLI remains read-only toward employers. The optional [Telegram bot](../telegram/README.md) reuses the Job Hub bridge, the application controller below, and the same duplicate-attempt records.
 
 ## Run
 
@@ -148,6 +148,9 @@ from a second server. A lost response, disconnect, or timeout may mean the emplo
 check status or verify with the employer instead of retrying. Closing a browser cannot undo transmission.
 Keep the attempt records; deleting them removes duplicate protection. Records contain no answers,
 contact fields, filenames, or PDF bytes. A normal browser/manual application is outside this protection.
+The [Telegram bot](../telegram/README.md) imports this same controller and writes to the same
+`cv-preview/.local/` attempt store, so either surface blocks a duplicate automated submission of the
+same job. Changes to application behavior or attempt-record format affect both surfaces.
 
 **Compatibility:** Supports standard text/email/phone/URL/number/date fields, textareas, single selects,
 radio questions, checkboxes, and one resume PDF. Unsupported widgets, hidden required questions,
