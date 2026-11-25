@@ -1,0 +1,511 @@
+# CV Studio — Architecture review and improvement plan
+
+## Current status
+
+Update this section at every phase boundary and whenever a pending decision is resolved.
+
+- **Phase:** 0 (safety net), not started. Waiting for the user's go-ahead.
+- **Next action:** with approval, branch the pending work, then run CI/lint and the data-folder move as two parallel worktrees (see roadmap, §4).
+- **Pending decisions (ask the user; don't guess):**
+  1. Create herdr-core role templates (`implementer`, `mechanic`, `reviewer`) in `~/.config/herdr-core/templates/`?
+  2. Show workers in a Herdr space (`herdr-app do space.new … --focus false`), or keep them in the background only?
+  3. Which uncommitted changes on `main` belong in the first commit. The untracked `agent/resumes/*` folders are personal data; `job-hub/import_resumes.py` and `cv-preview/src/resume-tracker.js` are the user's in-progress code.
+  4. Scope text in `.claude/commands/cv-studio-dev.md` and its OpenCode twin still says the runtime is "OpenCode-only" and forbids extra model API integration. It stays authoritative until the ADRs in §5 are written.
+
+Status: proposal (2026-11-25, revised same day). Nothing here is implemented yet. Each section maps
+one part of the system, states what it does today, what is wrong with it, and the best-practice way
+to build it. The phases at the end order the work so that every step leaves the studio usable.
+
+Decisions taken so far:
+
+- **Agent memory moves from YAML to SQLite** with an improved structure, accessed only through
+  validated tools (§3.1).
+- **OpenCode stays as the default (free) model engine**, but resume generation becomes a
+  code-controlled pipeline behind a swappable engine interface (§3.2). The Claude Agent SDK is not
+  adopted: Anthropic documents it as API-key (pay-per-token) only.
+
+---
+
+## 1. The system today
+
+```
+                 ┌──────────────────────── agent/ (OpenCode, file-based) ───────────────────────┐
+  vacancy  ───▶  │ cv-studio-run skill ─ reads inventory/*.yaml ─ writes resumes/<slug>/vN/     │
+  in chat        │                        (no schema)            resume.md + gaps.md            │
+                 │ step 8: shells out to job-hub/import_resumes.py (regex-parses gaps.md)       │
+                 └──────────────────────────────────────────────────────────────────────────────┘
+                          ▲ files                                   ▲ OpenCode client
+                          │                                         │
+ ┌──────── cv-preview/ (Vite dev server = backend) ───────┐   ┌──── telegram/ (grammY) ─────────┐
+ │ vanilla JS UI: editor, preview, inventory graph,       │   │ bot.js (1,281 lines): digests,  │
+ │ job search, tracker, Comeet apply                      │   │ browsing, drafting, approval,   │
+ │ Vite plugins: resume-library, inventory-library,       │◀──│ applying. Imports cv-preview's  │
+ │ job-search (spawns Python per request), job-application│   │ server modules by relative path │
+ │ Playwright: PDF export + Comeet form automation        │   │ own SQLite: telegram.sqlite3    │
+ │ attempt store: JSON files in .local/                   │   │ in-memory conversation state    │
+ └──────────────────────┬─────────────────────────────────┘   └───────────────┬─────────────────┘
+                        │ stdin/stdout JSON, one process per call             │ same
+                        ▼                                                     ▼
+              ┌──────── job-hub/ (Python) ──────────┐
+              │ Serper search → Comeet adapter      │
+              │ SQLite data/jobs.sqlite3: jobs,     │
+              │ search runs, tracked_jobs, events   │
+              └─────────────────────────────────────┘
+          scripts/studio.mjs + Makefile: start/stop CV Preview (vite dev) and the bot
+```
+
+Roughly 17k lines across three runtimes (browser JS, Node, Python), four packages, three stores
+(two SQLite databases plus JSON attempt files), and one LLM agent driven by Markdown instructions.
+
+### The core problems (why it feels "not good enough")
+
+1. **No single source of truth for an application.** A job lives in Job Hub's `jobs` /
+   `tracked_jobs`, a resume lives in a folder whose company/role is only recoverable by regex over
+   `gaps.md`, and a Telegram application lives in `telegram.sqlite3`. Nothing links them reliably.
+2. **The dev server is the production backend.** All server logic runs as Vite middleware. There
+   is no real app server, no router, no shared request validation, and `make on` runs `vite dev`.
+3. **Contracts are prose, not code.** The inventory "is not an executable schema"; the Python↔JS
+   API allow-lists are duplicated in `job-search.js` and `preview.py`; the agent's deterministic
+   steps (slug, next version, validation, import) are instructions an LLM must follow correctly.
+4. **Packages reach into each other.** Telegram imports `../../cv-preview/server/*.js`; the agent
+   skill shells out to `job-hub/import_resumes.py`; Job Hub's importer reads `agent/resumes/`.
+5. **Monoliths and hidden state.** `telegram/src/bot.js` holds every flow plus conversation state
+   in closures (lost on restart). `cv-preview/src/main.js` is a bag of module-level `let`s and
+   `querySelector` calls.
+6. **No safety net around the code.** No CI, no JS linter/formatter/type-checking, very dense
+   one-line style, uncommitted feature work sitting on `main`.
+
+The security posture (loopback checks, approvals, attempt de-duplication, prompt-injection
+fencing, no secrets in prompts) is genuinely good and must be preserved by every change below.
+
+---
+
+## 2. Target architecture
+
+```
+cv-studio/
+  packages/
+    core/
+      memory/      agent memory: SQLite schema, validation, snapshot, propose/commit, history
+      generate/    resume pipeline: steps, prompts, schemas, code checks, rendering
+      engine/      model engines behind one interface: opencode (default), claude-cli, api
+      apps/        applications, resume versions, events, submission attempts
+      artifacts/   version folders, PDF export
+    memory-mcp/    MCP server exposing core/memory tools to OpenCode and other agents
+    server/        one local HTTP service (Fastify or Hono) — the only process that owns the DBs
+    web/           the UI (Vite only builds it; server serves dist/ in normal use)
+    telegram/      bot = a thin client of core (in-process) or of server (HTTP)
+    cli/           `cvs` command: memory, generate, validate, export-pdf, doctor, evals
+  job-hub/         Python crawler, kept; exposed as a long-lived worker with a typed contract
+  agent/           instructions for interactive OpenCode sessions (interview, ad-hoc revisions)
+  evals/           synthetic memory + vacancies + graders (no personal data)
+  data/            git-ignored / private backup: memory.sqlite3, studio.sqlite3, resumes/, exports/
+```
+
+Guiding rules:
+
+- **One owner per piece of state.** One SQLite database (`data/studio.sqlite3`) owned by
+  `core`, with numbered migrations. Python writes jobs through its own table set in the same
+  file or hands results back to Node — never two independent tracker models.
+- **Schemas at every boundary** (JSON Schema / Zod in JS, Pydantic in Python, generated from or
+  checked against one definition). Validate on input, trust inside.
+- **LLM does judgment, code does mechanics.** Slugging, versioning, file placement, validation,
+  privacy filtering, evidence checks, syncing, and PDF export are code, covered by tests.
+- **Memory is read whole, written through approval.** The model gets the full memory snapshot
+  each run; every write is a proposal the user approves, recorded in an append-only history.
+- **The model engine is replaceable.** Pipelines depend on an engine interface, never on OpenCode
+  (or any provider) directly.
+- **Packages depend only through public entry points** (npm workspaces, `exports` field).
+
+---
+
+## 3. Part-by-part plan
+
+### 3.1 Agent memory (today: `agent/inventory/*.yaml` → SQLite)
+
+**Today:** Nine hand-edited YAML lists (≈37 KB, 52 entries, ≈10k tokens); rules in
+`data-model.md`; "conventions, not an executable schema". Links are untyped (`related_ids`),
+evidence is per entry, `skills.yaml` duplicates the projects' `tools`, and preferences or feedback
+given in chat are lost when the session ends.
+
+**What is already right and must be kept:** facts rather than stored resume wording; approval
+before any write; contradictions resolved in chat; provenance (`sources`, `shareable`);
+`visibility`; personal contribution kept separate from team outcome; skills require demonstrated
+evidence.
+
+**Decision:** move memory to SQLite with an improved structure. The storage engine matters less
+than how the model reads and writes it, so the design is the five rules below.
+
+#### Rule 1 — Read: whole snapshot at the start of every run
+
+`memory_snapshot()` renders the entire memory as compact Markdown with IDs (public and private,
+private clearly marked) and gives it to the model as context. The model never has to search its
+way to facts while the memory fits comfortably in context. Queries exist for what code does
+better: evidence paths, reverse links, integrity checks, and full-text search (FTS5) once the
+memory outgrows the snapshot (re-evaluate at ≈50–100k tokens; the next step is then a compact
+index plus `memory_get(id)`, not a vector database).
+
+#### Rule 2 — Write: propose → approve → commit, with history
+
+- `memory_propose(changes)` validates and returns a human-readable diff and a proposal ID. It
+  writes nothing.
+- `memory_commit(proposal_id)` runs only after explicit user approval: a button in the UI or
+  Telegram, or OpenCode's `ask` permission on that tool.
+- Every commit appends to `changes` (before/after JSON, actor, note). History is never edited;
+  undo is a new commit.
+
+#### Rule 3 — Access only through tools, never raw SQL
+
+One module, `core/memory`, used by the UI, the bot, the CLI, the generation pipeline, and an
+**MCP server** (`packages/memory-mcp`) that OpenCode loads for interactive sessions. Tools:
+`memory_snapshot`, `memory_get(id)`, `memory_search(text)`, `memory_evidence(skill|requirement)`,
+`memory_propose`, `memory_commit`, `memory_history(id)`. Raw SQL would bypass validation, privacy,
+and approval.
+
+#### Rule 4 — Improved structure
+
+```sql
+entries     (id TEXT PK,                       -- stable kebab-case IDs kept from YAML
+             category, title, organization, start_date, end_date,   -- dates keep precision
+             visibility, last_confirmed, created_at, updated_at,
+             extra JSON)                       -- category-specific fields (qualification, kind…)
+facts       (id TEXT PK, entry_id FK, kind,    -- contribution|outcome|responsibility|problem|context|role
+             text, personal BOOL,              -- own work vs team result
+             metric JSON NULL,                 -- {value, unit, scope, baseline, estimate: bool}
+             visibility, position)
+links       (from_id, to_id, type,             -- done_during|part_of|demonstrates|follow_up_of|related
+             PRIMARY KEY (from_id, to_id, type))
+sources     (id PK, entry_id NULL, fact_id NULL, kind, supports, reference, shareable BOOL)
+skills      (id TEXT PK, name, category, explicit BOOL, proficiency NULL, description)
+            -- evidence = 'demonstrates' links to facts/entries + computed from entry tools
+preferences (id PK, rule, scope,               -- scope: style|never_claim|ordering|wording
+             created_at, active BOOL)
+changes     (id PK, at, actor, op, target_id, before JSON, after JSON, note)   -- append-only
+facts_fts   -- FTS5 index over entries.title + facts.text
+```
+
+What improves over the YAML:
+
+- **Facts are rows with IDs.** Each resume bullet can cite the exact facts behind it, and
+  `gaps.md` maps requirements to facts, not to whole projects.
+- **Typed links** say *how* entries relate, not only that they relate.
+- **Skills are mostly derived.** The evidence map is computed from `demonstrates` links and entry
+  tools; `skills` holds explicit or self-assessed skills only, so it cannot drift from projects.
+- **`last_confirmed`** lets the pipeline flag relevant facts older than ≈12 months.
+- **`preferences`** keeps style rules and "never claim X" between sessions; the pipeline loads
+  them into every run.
+
+#### Rule 5 — Integrity enforced in code
+
+Constraints and validation in `core/memory`, run on every proposal: unique IDs, resolvable links,
+date pattern `^\d{4}(-\d\d){0,2}$|^present$`, skill evidence reaches a substantive fact (no
+cycles through skills only), private entries cannot support public skills, certification status
+present. Private facts are filtered out in code before anything employer-facing is produced.
+
+#### Storage, review, and backup
+
+- Separate file `data/memory.sqlite3`, apart from the operational `studio.sqlite3` (§3.6): career
+  facts have different privacy, backup, and export needs from job-search data.
+- WAL mode; numbered migrations with `PRAGMA user_version`; backup before every migration.
+- `cvs memory export` writes a readable YAML/Markdown mirror into the private data folder after
+  each commit, for diffs and a plain-text backup. It is output only, never edited.
+- The UI gets a simple editor (entries, facts, links, preferences) that goes through the same
+  propose/commit path, replacing hand-editing YAML.
+- Personal data leaves the code repo: `data/` is git-ignored and backed up separately (or kept in
+  its own private repo), configured with one `CV_STUDIO_DATA` setting.
+
+#### Migration from YAML
+
+1. `cvs memory import agent/inventory` maps entries → `entries`; list fields (`contributions`,
+   `outcomes`, `responsibilities`…) → `facts`; `related_ids` → `links(type='related')`;
+   `evidence_ids` → `links(type='demonstrates')`; `sources` → `sources`.
+2. Report a count check (entries, facts, links, sources) and every item it could not map.
+3. A guided pass (agent interview or UI) upgrades `related` links to typed ones and marks
+   `personal` on facts. This is user data, so each change goes through propose/commit.
+4. Keep the YAML read-only for one release as a fallback, then archive it.
+
+### 3.2 Resume generation (today: OpenCode agent + prose skill)
+
+**Today:** OpenCode (free) runs the `cv-studio-run` skill as a general coding agent. Prose rules
+cover generation, versioning, privacy, and evidence; step 8 shells out to a Windows-only Python
+path; the Telegram bot needs a deny-by-default permission list to stop the agent using shell,
+web, or other files.
+
+**Problems:** the rules are instructions, not code; output varies between runs; there is no quality
+regression check; mechanical steps can fail silently; the import regex-parses free-form `gaps.md`.
+
+**Decision:** keep OpenCode as the free default engine, but replace "an agent follows a long
+skill" with **a pipeline that code controls**, calling the model only for judgment steps.
+
+#### Engine interface
+
+```js
+// core/engine
+complete({ system, prompt, schema }) → { data /* validated against schema */, usage }
+```
+
+Implementations:
+
+| Engine | Cost | Use |
+| --- | --- | --- |
+| `opencode` (default) | free | `@opencode/client` session per step; no file, shell, or web permissions; the reply must be JSON, validated against the schema, with up to two repair retries carrying the validation errors |
+| `claude-cli` (optional) | Claude subscription | unmodified `claude -p` subprocess under the user's own login, with no tools enabled; documented scripting path; personal low volume only, counts against plan limits |
+| `api` (optional) | pay per token | official Anthropic SDK with native structured outputs and prompt caching; only if the user chooses to pay |
+
+The Claude Agent SDK is not used: Anthropic's docs direct Agent SDK users to API-key
+authentication, so it gives nothing over the `api` engine for this pipeline. The engine is chosen
+per run (`cvs generate --engine opencode`) and in settings, and recorded with each resume version.
+
+#### Generation pipeline (`core/generate`)
+
+1. **Load:** memory snapshot (public and private, marked), active preferences, vacancy text
+   (fenced as untrusted data, never instructions).
+2. **Requirements** (model, structured): `[{text, priority: must|preferred|unspecified,
+   interpretation: bool, kind: skill|tool|experience|education|domain|other}]`.
+3. **Evidence map** (model, structured): per requirement → `supported|partial|not_evidenced`,
+   fact IDs, short rationale.
+4. **Draft** (model, structured): resume sections → items → bullets, **each bullet with its fact
+   IDs**; skills list with evidence IDs; chosen detailed placement per project.
+5. **Check** (code): every cited ID exists and is public; every skill has evidence; no private
+   text; no placeholders or internal IDs in employer-facing text; one detailed placement per
+   project; contact fields only from `profile`; length estimate against one A4 page. On failure,
+   send the exact errors back to step 4 (maximum two rounds), then stop and report.
+6. **Render** (code): `resume.md`, and `gaps.md` with YAML front matter (`company`, `role`,
+   `posting_url`, `job_identity`, `version`, `engine`, `created`). Still exactly two files per
+   version, so the artifact contract holds and the regex importer is deleted.
+7. **Persist** (code): next version folder, register in `studio.sqlite3`, optional PDF export.
+
+Revisions reuse the pipeline with the previous draft plus the requested changes as input.
+Material questions (for example, contradictory new facts in the vacancy chat) stop the pipeline
+and are returned to the user, never guessed.
+
+#### Interview and memory updates
+
+Interactive OpenCode sessions in `agent/` stay for collecting facts and ad-hoc work, but they use
+the `memory-mcp` tools instead of editing files: `memory_snapshot` to start, `memory_propose` for
+changes, `memory_commit` gated by OpenCode's `ask` permission. The `cv-studio-run` skill shrinks
+to the interview procedure; generation is `cvs generate`, which the skill or the user can call.
+
+#### Evaluation set (before switching)
+
+`evals/` holds a synthetic memory and 5–10 synthetic vacancies (no personal data). Graders:
+the deterministic step-5 checks, page count from PDF export, and a rubric for tailoring and
+writing quality. Run the current OpenCode skill as the baseline, then the pipeline on each
+engine, and switch only when the pipeline is at least as good. Re-run whenever prompts, the
+writing guide, or the engine change.
+
+#### Instructions
+
+Keep the root vs. `agent/` AGENTS.md split; policies live once each (data model, writing guide,
+artifact contract). Prompts for pipeline steps live next to their schemas in `core/generate`
+and quote the writing guide rather than restating it.
+
+### 3.3 Resume artifacts & PDF export
+
+**Today:** `resumes/<slug>/vN/{resume.md,gaps.md}`; PDFs via Playwright CLI into `exports/`;
+Telegram computes its own paths/hashes in `telegram/src/resume.js`.
+
+**Best practice:**
+- One `core/artifacts` module: `listApplications()`, `nextVersion()`, `versionPaths()`,
+  `exportPdf()` (single Playwright implementation, one shared print stylesheet). Telegram, UI,
+  and CLI all call it — no second slug/version implementation.
+- Store PDF hash + path in the DB row for the version so approval ("approve this exact PDF")
+  is a DB fact, not a recomputation.
+- Add a visual regression test for the print layout (Playwright screenshot of a synthetic CV,
+  one-page assertion).
+
+### 3.4 Job discovery (`job-hub/`, Python)
+
+**Today:** Clean, typed, tested Python (httpx, BeautifulSoup, ruff, pytest). Invoked by spawning
+a new Python process per HTTP request through `job_hub.preview` (stdin/stdout JSON).
+
+**Problems:** Process-per-call cost and 600 s timeouts; request validation duplicated in JS and
+Python; Job Hub owns application *tracking* tables that conceptually belong to the studio;
+`import_resumes.py` sits outside the package and imports via `sys.path` hacks.
+
+**Best practice:**
+- Keep Python for crawling (it is the healthiest part of the repo). Narrow it to **discovery
+  only**: search, fetch, parse, upsert jobs.
+- Define the request/response contract once (JSON Schema files in `core/contracts/`), validate
+  with Pydantic on the Python side and the same schema on the Node side; contract tests on both.
+- Run searches as **jobs, not requests**: the server enqueues a search run (row in
+  `search_runs` with status), a worker executes it, the UI/Telegram poll or receive SSE
+  progress. Removes the 10-minute HTTP request and the `mutating` in-memory lock.
+- Move tracking (`tracked_jobs`, `tracking_events`) to the studio's application model (3.6).
+- Move `import_resumes.py` into the package or replace it with `cvs register` (3.2).
+- Respect site limits: keep request intervals, add retry with backoff and a user-agent that does
+  not identify the user; cache fetched postings with ETag/Last-Modified.
+
+### 3.5 Local backend (today: Vite plugins in `cv-preview/server/`)
+
+**Problems:** Vite dev server is not a production server (HMR, dev transforms, no graceful
+shutdown semantics); each plugin re-implements loopback checks, body parsing, size limits, error
+shaping and CSRF headers by hand.
+
+**Best practice:**
+- A dedicated **Node server** (`packages/server`, Fastify or Hono) that serves `web/dist` and
+  `/api/*`. Vite proxies `/api` to it in development; `make on` runs the server, not `vite dev`.
+- Cross-cutting concerns as one middleware each: bind to `127.0.0.1`, Host/Origin check,
+  custom-header CSRF guard, body-size limit, schema validation (Fastify's JSON Schema or Zod),
+  uniform `{code, message}` errors, structured logging (pino) with secrets redacted.
+- Routes are thin: parse → call `core` → respond. Business rules live in `core` and are unit
+  tested without HTTP.
+- Graceful shutdown: finish or mark in-flight applications as `needs_check` before exit.
+
+### 3.6 Application tracking & the data model (the biggest gap)
+
+**Today:** three partial trackers — Job Hub `tracked_jobs/tracking_events`, Telegram
+`applications` table with its own state machine, CV Preview attempt JSON files — plus resume
+folders linked only by slug guessing.
+
+**Best practice:** one operational schema in `data/studio.sqlite3` (career memory stays in
+`memory.sqlite3`, §3.1), owned by `core`, with migrations:
+
+```
+jobs(identity PK, source, company, title, url, apply_url, …, first_seen, last_seen)
+applications(id PK, job_identity FK NULL, slug UNIQUE, company, role, created_at)
+resume_versions(id PK, application_id FK, version, resume_path, gaps_path,
+                engine, pdf_path NULL, pdf_sha256 NULL, created_at)
+application_events(id PK, application_id FK, status, at, note, source)   -- append-only
+submission_attempts(key PK, application_id FK, resume_version_id FK,
+                    state: reserved|submitted|failed|needs_check, created_at, updated_at)
+```
+
+- **Status is an append-only event log**; current status is a view. Both UI and Telegram write
+  events; nothing overwrites history.
+- **Submission de-duplication** becomes a unique row reserved inside a transaction
+  (replaces atomic JSON-file creation), shared by UI and bot.
+- Use `better-sqlite3` or `node:sqlite` once stable; WAL mode; one writer process (the server);
+  Telegram talks to the server or to `core` in the same process.
+- Migrations: numbered SQL files + `PRAGMA user_version`; a one-time importer from the three
+  existing stores; backup before migrating.
+
+### 3.7 Web UI (`cv-preview/src/`)
+
+**Today:** Vanilla JS modules, CodeMirror editor, marked + DOMPurify render, d3-force graph,
+tabs for editor / inventory / jobs / tracker / apply. State is module-level variables and DOM
+queries; `index.html` holds all markup.
+
+**Best practice** (no framework rewrite required):
+- **Per-feature modules** with an explicit `init(root, deps)` and a small state object +
+  `render()` function; no cross-feature `document.querySelector`. `main.js` only wires features.
+- **One API client** (`web/api.js`) with typed methods, the CSRF header, error mapping, and
+  abort support — instead of `fetch` calls scattered across features.
+- **Type-check JavaScript** with `// @ts-check` + JSDoc and `tsc --noEmit` (or migrate files to
+  TypeScript gradually). Shared types come from `core` schemas.
+- Move feature markup into `<template>` elements or small render functions per feature.
+- If the UI keeps growing (tracker, kanban, filters, apply wizard), adopt a light component
+  library (Preact or Lit) feature by feature — not a big-bang rewrite.
+- Accessibility pass: keyboard navigation for tabs and lists, labels, focus management in dialogs.
+
+### 3.8 Comeet application automation (`comeet-form.js`, `job-application.js`)
+
+**Today:** Strong design: inspect real form, user reviews answers, explicit approval, PDF
+validation, attempt reservation, manual fallback. Shared by UI and Telegram via relative import.
+
+**Best practice:**
+- Move into `core/apply` with an **adapter interface** (`inspect(url) → FormSchema`,
+  `submit(schema, answers, pdf) → Result`), so a second ATS (Greenhouse, Lever) is a new adapter,
+  not a fork of this file.
+- Record fixtures: saved HTML of real Comeet forms (scrubbed) and run the inspector against them
+  in tests, so a Comeet markup change fails a test instead of a live application.
+- Keep the profile out of prompts and keep the "uncertain ⇒ needs_check, never auto-retry" rule.
+
+### 3.9 Telegram bot (`telegram/`)
+
+**Today:** grammY bot, croner scheduler, OpenCode client for drafting, own SQLite store;
+`bot.js` is 1,281 lines with ~45 inner functions and conversation state in closures.
+
+**Best practice:**
+- Split by flow: `commands/`, `flows/digest.js`, `flows/draft.js`, `flows/approve.js`,
+  `flows/apply.js`, `flows/setup.js`; `bot.js` only registers them.
+- Model each multi-step flow as an **explicit state machine persisted in SQLite** (grammY
+  `session` with a SQLite storage adapter, or `@grammyjs/conversations`). A restart mid-draft
+  should resume, not forget `pendingRevision`/`activeRun`.
+- Replace the ad-hoc vacancy parser (regex over "Company:" lines) with the pipeline's
+  structured requirements step, and confirm company/role via buttons.
+- Drafting calls `core/generate` instead of prompting OpenCode directly; the deny-by-default
+  OpenCode permission list then only has to cover a JSON-only session with no tools.
+- Memory changes suggested in Telegram use propose/commit with an Approve button.
+- Depend on `core` (applications, artifacts, apply) and stop importing `cv-preview/server`.
+- Keep the existing guarantees: allow-listed single user, deny-by-default OpenCode permissions,
+  vacancy fenced as untrusted data, explicit per-PDF approval.
+
+### 3.10 Process management (`scripts/studio.mjs`, Makefile, PowerShell autostart)
+
+**Best practice:**
+- With one server process (3.5), the launcher manages two processes: `server` and `telegram`
+  (or one, if the bot runs inside the server).
+- Add `cvs doctor`: checks Node/Python versions, venv, `.env` keys present (not values), DB
+  migrations applied, Edge/Chrome available. Startup calls it and prints actionable fixes.
+- Health endpoint `/api/health`; `make status` reads it instead of only PID files.
+- Logs: structured JSON with rotation in `.local/studio/logs/`.
+
+### 3.11 Configuration & secrets
+
+**Today:** `job-hub/.env`, `telegram/.env`, env allow-list duplicated in `job-search.js`.
+
+**Best practice:** one `config` module in `core` that loads a single `.env` (plus defaults),
+validates it with a schema at startup, and exposes typed settings; child processes receive only
+the keys they need (keep the current allow-list idea). Never log values; `.env.example` lists
+every key with a comment.
+
+### 3.12 Testing, quality, and CI
+
+**Today:** Good test count (node:test, Playwright, pytest, ruff) but no CI, no JS lint/format,
+no type-check, no coverage report, uncommitted work on `main`.
+
+**Best practice:**
+- **Tooling:** ESLint (flat config) + Prettier for JS; `tsc --noEmit` on JSDoc types; ruff
+  format + ruff check + mypy (or pyright) for Python. Pre-commit hook runs format + lint on
+  staged files only.
+- **Test pyramid:** unit tests on `core` (schemas, slugs, versioning, state machines, DB
+  migrations); contract tests for the Python↔Node boundary; a handful of Playwright end-to-end
+  flows on synthetic data; agent evals (3.2) run on demand, not in CI (they cost tokens).
+- **CI (GitHub Actions):** on every push/PR — install, lint, type-check, unit + contract tests,
+  Python tests, build, Playwright with synthetic fixtures. Never real Telegram/Serper/Comeet.
+- **Git workflow:** feature branches + PRs (even solo), conventional commit messages, keep
+  `main` releasable; personal data out of the code repo (3.1).
+
+### 3.13 Documentation
+
+Keep the authority-document pattern (data model, writing guide, artifact contract, per-package
+README). Add: this architecture doc (kept current), an ADR folder (`docs/adr/NNN-title.md`) for
+decisions such as "single SQLite owner" or "Fastify over Vite middleware", and generated API docs
+from the schemas. Remove duplicated setup text between root and package READMEs.
+
+---
+
+## 4. Phased roadmap
+
+Each phase is independently shippable and keeps all current features working.
+
+| Phase | Goal | Main work | Done when |
+| --- | --- | --- | --- |
+| **0. Safety net** | Change code without fear | Commit/branch the pending work; ESLint + Prettier + ruff format; GitHub Actions running all existing suites; move personal data to git-ignored `data/` with a separate backup | CI green on `main`; `git status` clean; no career data in the code repo |
+| **1. Memory** | SQLite agent memory | npm workspaces + `packages/core`; `core/memory` schema, validation, snapshot, propose/commit, history; `cvs memory import/export`; `memory-mcp` for OpenCode; UI memory editor; guided upgrade to typed links | Import count check passes; OpenCode interview writes only through approved proposals; YAML is read-only |
+| **2. Evals + engine** | Measure before changing generation | Synthetic memory and vacancies in `evals/`; graders; baseline from the current skill; `core/engine` with the `opencode` implementation | Baseline scores recorded; engine returns schema-valid JSON on all eval steps |
+| **3. Generation pipeline** | Code-controlled resumes | `core/generate` steps 1–7; `gaps.md` front matter; `cvs generate`; skill reduced to the interview; regex importer deleted; optional `claude-cli` engine | Pipeline ≥ baseline on evals; every bullet traces to public fact IDs; two-file contract checked in code |
+| **4. Operational data model** | One source of truth for applications | `studio.sqlite3` with migrations; importer from Job Hub tracker, Telegram store, attempt files; UI and bot read/write through `core/apps`; Python↔Node JSON Schemas with contract tests; config module | Tracker, Telegram, and resume folders show the same applications |
+| **5. Real server** | Stop running on Vite dev | `packages/server` with shared middleware; UI served from `dist`; search as background runs with progress; launcher + `doctor` + health | `make on` runs no Vite; long searches don't hold an HTTP request |
+| **6. Client refactors** | Maintainable UI and bot | Split `bot.js` into flows with persisted state machines, drafting via `core/generate`; UI feature modules + API client + type-check; apply adapter interface with recorded fixtures | No file > ~400 lines; bot survives restarts mid-flow |
+
+Order rationale: memory comes first because it is the purpose of the project and everything
+else reads from it. Evals come before the pipeline so the switch away from the current skill is
+measured, not assumed. The operational data model follows because the pipeline creates the
+resume-version rows it needs; the server and client refactors mostly pay off in maintainability.
+
+## 5. Explicitly out of scope (unchanged unless decided otherwise)
+
+Accounts/multi-user, cloud hosting, DOCX export, ATS scoring, and applications without explicit
+per-PDF approval remain outside the agreed scope (see `.claude/commands/cv-studio-dev.md`).
+
+Scope changes this plan requires, each to be recorded as an ADR and reflected in the dev command,
+`AGENTS.md`, and the project memory before implementation:
+
+- Memory moves from YAML to SQLite; `data-model.md` is rewritten for the new schema.
+- The runtime is no longer "OpenCode-only": OpenCode stays the default engine, with optional
+  `claude-cli` (own subscription, personal low volume) and `api` (pay per token) engines. The
+  current scope text lists "extra model API integration" as out of scope, so the `api` engine
+  stays unimplemented until the user approves it.
+- Separate local server, unified operational database, and the `cvs` CLI.

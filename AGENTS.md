@@ -9,3 +9,12 @@ Choose the workflow by the user's task, not just the directory being edited.
 - Keep career runtime files inside `agent/`. Telegram's private state and application profile stay inside `telegram/.local/`; neither location is for development fixtures.
 - Preserve `deep-research-report.md` as the original research input. Its opaque citations and unavailable download links are not independently verified sources.
 - Personal inventory, generated resumes, application profiles, and Telegram state are user data. Development examples and checks belong outside those live folders.
+
+## Development workflow
+
+Planned work follows `docs/improvement-plan.md`, one phase at a time. Start from its "Current status" section and keep it up to date.
+
+- **Lead:** the user's main agent splits a phase into tasks, each with the files it owns and a "done when". It reviews and merges every change and is the only one who merges. Nothing is pushed without the user.
+- **Workers:** one task per git worktree and branch, run as a background herdr-core terminal (`hc run --bg`, at most 3 at once) that reports back with `hc send`. Parallel tasks must not touch the same files.
+- **Gates:** tests, lint and build pass, then a reviewer agent checks the diff, then the lead merges. The user approves each phase's plan and its result.
+- Workers never touch user data. Migrations of real data are run by the lead, after a backup and with the user's approval.
