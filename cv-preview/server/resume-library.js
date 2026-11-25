@@ -94,7 +94,12 @@ export function createResumeLibrary(rootDirectory) {
         throw fail(403, 'Choose a file inside agent/resumes.');
       }
 
-      const root = await realpath(rootDirectory);
+      // A new checkout has no resumes yet: the root lists as an empty folder.
+      const root = await realpath(rootDirectory).catch((error) => { if (error.code === 'ENOENT') return null; throw error; });
+      if (!root) {
+        if (request.method === 'GET' && !path) return send(200, { kind: 'directory', path, entries: [] });
+        throw fail(404, 'This file or folder no longer exists.');
+      }
       const target = await realpath(resolve(root, ...segments));
       const relativePath = relative(root, target);
       // Check real paths too, so symlinks and Windows junctions cannot escape the root.

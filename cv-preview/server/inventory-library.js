@@ -95,7 +95,9 @@ export function createInventoryLibrary(rootDirectory) {
         throw fail(403, 'Open inventory from the local CV Preview app.');
       }
       if (url.search) throw fail(400, 'The inventory endpoint does not accept paths or options.');
-      const root = await realpath(rootDirectory);
+      // A new checkout has no personal inventory yet: show an empty graph, not an error.
+      const root = await realpath(rootDirectory).catch((error) => { if (error.code === 'ENOENT') return null; throw error; });
+      if (!root) return send(200, { nodes: [], edges: [], issues: [] });
       const files = [];
       let totalBytes = 0;
       for (const entry of (await readdir(root, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {

@@ -121,3 +121,11 @@ test('does not follow category symlinks outside inventory', async (context) => {
   assert.equal(response.status, 403);
   assert(!(await response.text()).includes('outside-secret'));
 });
+
+test('treats a missing inventory folder as empty', async (context) => {
+  const { root, get } = await library(context);
+  await rm(root, { recursive: true, force: true });
+  const response = await get();
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { nodes: [], edges: [], issues: [] });
+});
