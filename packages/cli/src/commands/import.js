@@ -104,7 +104,9 @@ export const importCommand = {
     const mapping = mapInventory(files);
     const problems = [...readProblems, ...mapping.problems];
     const dbPath = dbPathFrom(values, io.env);
-    const useTemp = !values.commit && !fs.existsSync(dbPath);
+    // A missing database is created only by a successful commit: a dry run or a blocked
+    // --commit checks everything in a temporary in-memory database first.
+    const useTemp = !fs.existsSync(dbPath);
     const memory = openMemory({ path: useTemp ? ':memory:' : dbPath });
     try {
       const existing = readAll(memory);
@@ -165,16 +167,38 @@ export const importCommand = {
       const unmappedBlocks = mapping.unmapped.length > 0 && !values['allow-unmapped'];
       const blocked = errors.length > 0 || !matches || unmappedBlocks;
       if (!blocked && values.commit) {
-        const { changeIds } = memory.commit(proposal.id, { actor: ACTOR });
-        const stored = countStored(readAll(memory));
-        if (!sameCounts(stored, mapping.mapped)) {
-          io.err(
-            'cvs: committed, but the stored counts differ from the mapped counts. Check "cvs memory snapshot".\n',
-          );
-          return 1;
+        let target = memory;
+        if (useTemp) {
+          // Checked in memory so far; the file is created only now.
+          memory.discard(proposal.id, { actor: ACTOR });
+          target = openMemory({ path: dbPath });
         }
-        io.out(`\nCommitted ${changeIds.length} changes as ${ACTOR}.\n`);
-        return 0;
+        try {
+          if (useTemp) {
+            proposal = target.propose(mapping.ops, {
+              actor: ACTOR,
+              note: `Import from ${path.basename(dir)}`,
+            });
+            if (!proposal.ok) {
+              io.err(
+                'cvs: the proposal was rejected by the new database. Nothing was committed.\n',
+              );
+              return 1;
+            }
+          }
+          const { changeIds } = target.commit(proposal.id, { actor: ACTOR });
+          const stored = countStored(readAll(target));
+          if (!sameCounts(stored, mapping.mapped)) {
+            io.err(
+              'cvs: committed, but the stored counts differ from the mapped counts. Check "cvs memory snapshot".\n',
+            );
+            return 1;
+          }
+          io.out(`\nCommitted ${changeIds.length} changes as ${ACTOR}.\n`);
+          return 0;
+        } finally {
+          if (target !== memory) target.close();
+        }
       }
       if (proposal) memory.discard(proposal.id, { actor: ACTOR });
       if (blocked) {

@@ -131,7 +131,7 @@ test('unmapped fields block --commit unless --allow-unmapped', async (t) => {
     assert.match(r.out, /Not mapped \(1\)/);
     assert.match(r.out, /--allow-unmapped/);
   }
-  assert.equal((await cvs(data, 'memory', 'history')).out, 'No changes.\n', 'nothing was written');
+  assert.equal(fs.existsSync(dbIn(data)), false, 'no database file is created');
   assert.match((await cvs(data, 'memory', 'import', '--help')).out, /--allow-unmapped/);
   const ok = await cvs(data, 'memory', 'import', FIXTURE, '--commit', '--allow-unmapped');
   assert.equal(ok.code, 0, ok.err + ok.out);
@@ -150,10 +150,7 @@ test('--commit is blocked when counts differ, and nothing is written', async (t)
   const r = await cvs(data, 'memory', 'import', dir, '--commit');
   assert.equal(r.code, 1);
   assert.match(r.out, /Nothing was committed/);
-  assert.equal(
-    fs.existsSync(dbIn(data)) ? (await cvs(data, 'memory', 'history')).out : 'No changes.\n',
-    'No changes.\n',
-  );
+  assert.equal(fs.existsSync(dbIn(data)), false, 'no database file is created');
 });
 
 test('--commit is blocked by validation errors', async (t) => {
@@ -166,6 +163,7 @@ test('--commit is blocked by validation errors', async (t) => {
   assert.match(r.out, /Errors \(\d+\)/);
   assert.match(r.out, /certification/i);
   assert.match(r.out, /Nothing was committed/);
+  assert.equal(fs.existsSync(dbIn(data)), false, 'no database file is created');
 });
 
 test('YAML syntax errors are reported, not read as empty', async (t) => {
