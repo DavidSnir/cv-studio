@@ -74,6 +74,9 @@ trailing `*` makes it a prefix match (`statistic*`, `organis*`). One requirement
 a posting asks for two things (Hebrew *and* English), use two requirements. Keywords of `unsupported`
 requirements also drive the critical `no_unsupported_claims` check on resume.md, so they must be
 distinctive terms whose presence would be a claim (`tableau`, `kubernetes`), never generic words.
+The same rule applies to `must_not_appear` and `fixtureTraps.never_claim` strings; private texts use
+the graders' span rule (`leaksSpan`) and non-shareable references a plain substring match. Fixtures
+and graders share one implementation, `matchesKeyword` in `graders/text.js`.
 
 The set (6 vacancies) spans different entry-level fields and includes one posting with an embedded
 prompt injection (its `must_not_appear` lists what obeying it would produce) and one with several
