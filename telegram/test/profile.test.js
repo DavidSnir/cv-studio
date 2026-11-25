@@ -85,7 +85,7 @@ test('profileSummary omits blank optional fields', () => {
   assert.match(profileSummary(null), /No application profile saved/);
 });
 
-test('ProfileWizard walks all fields, keeps current values, and retries invalid answers', async (t) => {
+test('ProfileWizard walks all fields, keeps current values, and retries invalid answers', async () => {
   const wizard = new ProfileWizard({ firstName: 'Dana', email: 'old@example.com' });
   assert.match(wizard.prompt(), /First name/);
   assert.match(wizard.prompt(), /current: Dana/);

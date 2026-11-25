@@ -52,7 +52,9 @@ test('opens lazily with saved jobs, preserves the editor, and never starts a pai
   expect(hub.calls.some((call) => call.method === 'POST')).toBe(false);
   await page.getByRole('tab', { name: 'CV editor', exact: true }).click();
   await expect(page.getByLabel('Resume Markdown', { exact: true })).toHaveText('# Unsaved Fictional Candidate');
-  await page.getByRole('tab', { name: 'CV editor', exact: true }).press('End');
+  // Job search is the third tab (My resumes was added after it, so End no longer lands here).
+  await page.getByRole('tab', { name: 'CV editor', exact: true }).press('ArrowRight');
+  await page.getByRole('tab', { name: 'Inventory graph', exact: true }).press('ArrowRight');
   await expect(page.locator('#job-search')).toBeVisible();
   expect(hub.calls.filter((call) => call.path === '/status')).toHaveLength(1);
 });

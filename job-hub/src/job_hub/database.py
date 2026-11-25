@@ -262,7 +262,7 @@ class Database:
         return result
 
     def track(self, identity, status, event_date, note=None):
-        """Record a dated status change. Tracking rows keep a snapshot so they survive job removal."""
+        """Record a dated status change; tracking rows keep a snapshot so they survive removal."""
         if status not in TRACK_STATUSES:
             raise ValueError("Unsupported tracking status")
         with self.connection:

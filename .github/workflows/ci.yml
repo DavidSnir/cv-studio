@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cv-preview:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cv-preview
+    env:
+      CI: 'true'
+      # Google Chrome is preinstalled on ubuntu-latest; the config defaults to msedge.
+      PLAYWRIGHT_CHANNEL: chrome
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: cv-preview/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: npm run test:node
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: cv-preview/playwright-report
+          if-no-files-found: ignore
+
+  telegram:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: telegram
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: telegram/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+
+  job-hub:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: job-hub
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: uv sync --extra dev
+      - run: uv run pytest
+      - run: uv run ruff check src tests examples main.py
+      - run: uv run python examples/fixture_demo.py
+
+  launcher:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test scripts/studio.test.mjs

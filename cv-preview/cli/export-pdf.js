@@ -1,3 +1,4 @@
+/* global window, document */ // used only inside page.evaluate() callbacks (browser context)
 import { constants } from 'node:fs';
 import { copyFile, lstat, mkdir, open, readFile, rename, stat, unlink } from 'node:fs/promises';
 import { dirname, extname, join, resolve } from 'node:path';

@@ -1,3 +1,4 @@
+/* global window, document, getComputedStyle */ // used only inside page.evaluate() callbacks (browser context)
 import { chromium } from 'playwright';
 
 const hosts = new Set(['comeet.com', 'www.comeet.com', 'comeet.co', 'www.comeet.co', 'careers.comeet.com', 'careers.comeet.co']);
