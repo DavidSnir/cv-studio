@@ -4,7 +4,6 @@ import {
   agentPermissions, buildContinuationPrompt, buildDraftPrompt, buildRevisionPrompt, createAgentService,
   finalText, statusLabel,
 } from '../src/agent.js';
-import { deferred } from './helpers.js';
 
 test('agent permissions deny first and allow only the generation surface', () => {
   assert.deepEqual(agentPermissions[0], { action: '*', resource: '*', effect: 'deny' });

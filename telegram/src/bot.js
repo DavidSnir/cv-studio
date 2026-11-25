@@ -252,7 +252,7 @@ export function createBot({
     }
   }
 
-  async function runTurn({ app, kind, prompt, version }) {
+  async function runTurn({ app, kind, prompt }) {
     const placeholder = activeRun;
     if (!placeholder || placeholder.applicationId !== app.id) throw new Error('No active turn placeholder.');
     const startedAt = new Date().toISOString();
@@ -907,7 +907,7 @@ export function createBot({
     });
   });
 
-  bot.command('jobs', async (ctx) => {
+  bot.command('jobs', async () => {
     try { await showSavedJobs(1); } catch (error) { await replyError(error, 'Could not load saved jobs.'); }
   });
 

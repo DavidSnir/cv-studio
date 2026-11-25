@@ -9,11 +9,20 @@
   },
   "scripts": {
     "start": "node --experimental-sqlite src/index.js",
-    "test": "node --experimental-sqlite --test test/*.test.js"
+    "test": "node --experimental-sqlite --test test/*.test.js",
+    "lint": "eslint .",
+    "format": "prettier --ignore-path ../.prettierignore --write .",
+    "format:check": "prettier --ignore-path ../.prettierignore --check ."
   },
   "dependencies": {
     "@opencode/client": "2.1.4",
     "croner": "^10.0.1",
     "grammy": "^1.46.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.15.0",
+    "globals": "^17.14.0",
+    "prettier": "^3.10.1"
   }
 }
