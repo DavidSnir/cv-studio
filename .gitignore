@@ -22,3 +22,6 @@ cv-preview/test-results/
 # Personal career data (inventory, generated resumes): kept local, backed up separately
 /agent/inventory/
 /agent/resumes/
+
+# Private data folder (memory.sqlite3, later studio.sqlite3); override with CV_STUDIO_DATA
+/data/

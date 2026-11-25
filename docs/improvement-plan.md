@@ -4,15 +4,16 @@
 
 Update this section at every phase boundary and whenever a pending decision is resolved.
 
-- **Phase:** 0 (safety net) **done** and approved 2026-11-25; `main` pushed and GitHub Actions CI green (4 jobs). Next: phase 1 (memory in SQLite), not started; plan its tasks and get the user's approval first.
-- **Done:** personal data backed up to `%USERPROFILE%\cv-studio-backups\2026-11-25-before-phase-0`; pending code committed; `agent/inventory/` and `agent/resumes/` untracked and git-ignored (files kept on disk).
-- **Merged into `phase-0`:** `phase-0-data` (`make backup`, empty-state handling when no personal data exists, docs) and `phase-0-ci` (ESLint, Prettier config not yet applied, GitHub Actions), each after review and fixes; plus a Job Hub fix limiting preview operations to the `comeet` and `resume` sources.
-- **Verified on a clean checkout of `phase-0`:** all 13 checks pass (CV Preview lint, build, 47 node tests, 66 Playwright tests; Telegram lint and 133 tests; launcher and backup tests; Job Hub 104 tests, ruff, fixture demo). GitHub Actions also passes after adding CV Preview packages to the Telegram job.
+- **Phase:** 1 (memory in SQLite) **in progress** on branch `phase-1`; plan approved 2026-11-25. Phase 0 done (CI green on `main`; backup in `%USERPROFILE%\cv-studio-backups\2026-11-25-before-phase-0`).
+- **Phase 1 tasks:**
+  - Step 0 (lead) **done**: ADR `docs/adr/001-memory-in-sqlite.md`; scope text in the dev command twins and `AGENTS.md`; root npm workspaces (`packages/*` only); `packages/core` skeleton; API contract `packages/core/memory/CONTRACT.md`; `packages` CI job; `/data/` git-ignored.
+  - Wave A: T1 `packages/core/memory` (schema, migrations, validation, snapshot, propose/commit, history). Done when unit tests on synthetic in-memory DBs cover every contract rule.
+  - Wave B (parallel after T1): T2 `packages/cli` (`cvs memory import|export|snapshot`, count report); T3 `packages/memory-mcp` (7 tools, OpenCode `ask` on commit); T4 CV Preview memory editor and graph reading the DB.
+  - Wave C (lead, with approval): backup, import real inventory, review count report; rewrite `data-model.md`; switch `cv-studio-run` to MCP tools; YAML read-only. Typed-link upgrade is a runtime session with the user.
+- **Decisions:** data folder is repo `data/` (git-ignored), overridable with `CV_STUDIO_DATA`. Driver `node:sqlite` (no FTS5 in Node 22.14, so `search` is substring until needed). Validation with zod. Engine/API scope (§5) stays unchanged until decided before phase 2.
 - **Caution:** never check out or merge a commit from before `adbff8f` and then return to `main`: moving from a commit that tracks `agent/inventory/` or `agent/resumes/` to one that doesn't deletes those files from disk. Run `make backup` first if needed.
 - **Follow-ups:** one-time Prettier reformat when no parallel work is open (`.prettierignore` skips `agent/` and `job-hub/`); `ruff format` changes 2 files; on Windows, `hc run` scripts need Git's `/usr/bin` first on PATH or `bash` resolves to WSL.
-- **Pending decisions (ask the user; don't guess):**
-  1. Scope text in `.claude/commands/cv-studio-dev.md` and its OpenCode twin still says the runtime is "OpenCode-only" and forbids extra model API integration. It stays authoritative until the ADRs in §5 are written.
-  2. Whether to push `main` to GitHub after the phase is approved; CI can only run there.
+- **Pending decisions (ask the user; don't guess):** the engine scope change in §5 (optional `claude-cli`/`api` engines) before phase 2.
 
 Status: proposal (2026-11-25, revised same day). Nothing here is implemented yet. Each section maps
 one part of the system, states what it does today, what is wrong with it, and the best-practice way
