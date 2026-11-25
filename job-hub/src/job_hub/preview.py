@@ -5,12 +5,13 @@ import re
 import sqlite3
 import sys
 from contextlib import closing
+from datetime import date
 
 import httpx
 
 from job_hub.adapters.comeet import ComeetAdapter
 from job_hub.config import Settings
-from job_hub.database import Database
+from job_hub.database import TRACK_STATUSES, Database
 from job_hub.discovery import Discovery
 from job_hub.models import DiscoveryError
 from job_hub.search.serper import SerperSearchClient
@@ -29,6 +30,9 @@ def validate(operation, payload):
         "saved": {"query", "company", "location", "seniority", "sort", "page"},
         "detail": {"identity"},
         "remove": {"identity", "removal_approved"},
+        "tracker": set(),
+        "track": {"identity", "status", "event_date", "note"},
+        "untrack": {"identity", "event_id"},
         "search": {"keywords", "country", "pages", "max_requests", "search_approved"},
     }
     if (
@@ -41,10 +45,27 @@ def validate(operation, payload):
     for name in ("query", "company", "location", "keywords"):
         if name in payload and (not isinstance(payload[name], str) or len(payload[name]) > 500):
             raise PreviewError(400, "invalid_input", "Use text fields of at most 500 characters.")
-    if operation in {"detail", "remove"} and not re.fullmatch(
+    if operation in {"detail", "remove", "track", "untrack"} and not re.fullmatch(
         r"[a-f0-9]{64}", str(payload.get("identity", ""))
     ):
         raise PreviewError(400, "invalid_identity", "Select a saved job from the list.")
+    if operation == "track":
+        if payload.get("status") not in TRACK_STATUSES:
+            raise PreviewError(400, "invalid_status", "Choose an available tracking status.")
+        event_date = payload.get("event_date")
+        try:
+            if not isinstance(event_date, str) or not re.fullmatch(r"\d{4}-\d\d-\d\d", event_date):
+                raise ValueError
+            date.fromisoformat(event_date)
+        except ValueError:
+            raise PreviewError(400, "invalid_date", "Use a valid date (YYYY-MM-DD).") from None
+        note = payload.get("note", "")
+        if not isinstance(note, str) or len(note) > 500:
+            raise PreviewError(400, "invalid_input", "Use a note of at most 500 characters.")
+    if operation == "untrack" and "event_id" in payload and (
+        type(payload["event_id"]) is not int or payload["event_id"] < 1
+    ):
+        raise PreviewError(400, "invalid_event", "Select a tracker entry.")
     if operation == "remove" and payload.get("removal_approved") is not True:
         raise PreviewError(400, "approval_required", "Confirm removal of this saved opportunity.")
     if operation == "saved":
@@ -109,11 +130,33 @@ def dispatch(operation, payload, settings):
         raise PreviewError(
             503, "key_missing", "Set SERPER_API_KEY locally in job-hub/.env, then retry."
         )
-    if operation in {"saved", "detail", "remove"} and not settings.database.exists():
-        if operation in {"detail", "remove"}:
+    if operation in {"saved", "detail", "remove", "tracker", "track", "untrack"} and (
+        not settings.database.exists()
+    ):
+        if operation == "tracker":
+            return {"items": [], "statuses": list(TRACK_STATUSES)}
+        if operation != "saved":
             raise PreviewError(404, "job_not_found", "This job is no longer in the saved database.")
         return {"jobs": [], "total": 0, "page": payload.get("page", 1), "page_size": 20}
     with closing(Database(settings.database)) as database:
+        if operation == "tracker":
+            return {"items": database.tracker(), "statuses": list(TRACK_STATUSES)}
+        if operation == "track":
+            if not database.track(
+                payload["identity"], payload["status"], payload["event_date"], payload.get("note")
+            ):
+                raise PreviewError(
+                    404, "job_not_found", "This job is no longer in the saved database."
+                )
+            return {"items": database.tracker(), "statuses": list(TRACK_STATUSES)}
+        if operation == "untrack":
+            if "event_id" in payload:
+                found = database.remove_event(payload["event_id"])
+            else:
+                found = database.untrack(payload["identity"])
+            if not found:
+                raise PreviewError(404, "tracker_not_found", "That tracker entry no longer exists.")
+            return {"items": database.tracker(), "statuses": list(TRACK_STATUSES)}
         if operation == "saved":
             return database.job_page(source="comeet", **payload)
         if operation == "remove":

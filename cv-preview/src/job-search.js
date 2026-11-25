@@ -10,6 +10,10 @@ const node = (tag, text, className) => {
 };
 const words = (value) => String(value || '').replaceAll('_', ' ');
 const date = (value) => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleDateString() : 'Unknown';
+// Tracker dates are plain YYYY-MM-DD days; parse as local so they never shift across time zones.
+const day = (value) => { const [y, m, d] = String(value).split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); };
+const today = () => new Date().toLocaleDateString('en-CA');
+const byFound = (a, b) => Date.parse(b.first_seen || 0) - Date.parse(a.first_seen || 0);
 
 function url(value) {
   try {
@@ -61,6 +65,7 @@ export function initJobSearch() {
   const detail = select('#job-detail');
   const latestButton = select('#job-show-latest');
   const savedButton = select('#job-show-saved');
+  const trackerButton = select('#job-show-tracker');
   const reload = select('#job-reload');
   const searchStatus = select('#job-search-status');
   let initialized = false;
@@ -68,6 +73,8 @@ export function initJobSearch() {
   let configured = false;
   let searching = false;
   let removing = false;
+  let tracker = { items: [], statuses: [] };
+  let trackerFilter = '';
   let mode = 'saved';
   let page = 1;
   let latest = null;
@@ -86,8 +93,66 @@ export function initJobSearch() {
     latestButton.disabled = !latest;
     latestButton.setAttribute('aria-pressed', String(mode === 'latest'));
     savedButton.setAttribute('aria-pressed', String(mode === 'saved'));
+    trackerButton.setAttribute('aria-pressed', String(mode === 'tracker'));
     filterForm.hidden = mode !== 'saved';
     select('#job-pagination').hidden = mode !== 'saved';
+  }
+  function statusBadge(item) {
+    return node('span', `${words(item.status)} · ${day(item.status_date)}`, `js-status js-status-${item.status}`);
+  }
+  function refreshBadges() {
+    for (const card of results.querySelectorAll('.js-card[data-identity]')) {
+      card.querySelector('.js-status')?.remove();
+      const tracked = tracker.items.find((item) => item.identity === card.dataset.identity);
+      if (tracked) card.append(statusBadge(tracked));
+    }
+  }
+  function nextStatus(status) {
+    const order = ['interested', 'applied', 'interview', 'offer'];
+    const index = order.indexOf(status);
+    return index >= 0 && index < order.length - 1 ? order[index + 1] : status;
+  }
+  // Dated status history plus a form to add the next step; onChange lets the owner redraw its own view.
+  function trackPanel(identity, onChange) {
+    const item = tracker.items.find((entry) => entry.identity === identity);
+    const panel = node('section', undefined, 'js-track');
+    panel.append(node('h3', 'Tracker'));
+    panel.append(node('p', item ? `Current status: ${words(item.status)} since ${day(item.status_date)}` : 'Not tracked yet. Add a status to start a dated history.', 'js-note'));
+    const form = node('form', undefined, 'js-track-form');
+    const statusSelect = node('select'); statusSelect.name = 'status'; statusSelect.setAttribute('aria-label', 'Status');
+    for (const status of tracker.statuses) { const option = node('option', words(status)); option.value = status; statusSelect.append(option); }
+    const dateInput = node('input'); dateInput.type = 'date'; dateInput.name = 'event_date'; dateInput.required = true; dateInput.value = today(); dateInput.setAttribute('aria-label', 'Date');
+    const noteInput = node('input'); noteInput.type = 'text'; noteInput.name = 'note'; noteInput.maxLength = 500; noteInput.placeholder = 'Note (optional)'; noteInput.setAttribute('aria-label', 'Note');
+    const submit = node('button', 'Add to tracker', 'button button-secondary'); submit.type = 'submit';
+    const message = node('p', '', 'js-note'); message.setAttribute('role', 'status');
+    form.append(statusSelect, dateInput, noteInput, submit);
+    if (item) statusSelect.value = nextStatus(item.status);
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault(); submit.disabled = true; message.textContent = 'Saving…';
+      try {
+        tracker = await api('/track', { identity, status: statusSelect.value, event_date: dateInput.value, note: noteInput.value.trim() });
+        refreshBadges(); onChange();
+      } catch (error) { message.textContent = error.message; submit.disabled = false; }
+    });
+    panel.append(form, message);
+    if (item) {
+      const timeline = node('ol', undefined, 'js-timeline');
+      for (const entry of [...item.events].reverse()) {
+        const row = node('li');
+        row.append(node('span', words(entry.status), `js-status js-status-${entry.status}`), node('time', day(entry.event_date)));
+        if (entry.note) { const note = node('span', entry.note, 'js-note'); note.dir = 'auto'; row.append(note); }
+        const drop = node('button', '×', 'js-event-remove'); drop.type = 'button';
+        drop.setAttribute('aria-label', `Remove ${words(entry.status)} entry from ${day(entry.event_date)}`);
+        drop.addEventListener('click', async () => {
+          if (!window.confirm('Remove this tracker entry?')) return;
+          try { tracker = await api('/untrack', { identity, event_id: entry.id }); refreshBadges(); onChange(); }
+          catch (error) { message.textContent = error.message; }
+        });
+        row.append(drop); timeline.append(row);
+      }
+      panel.append(timeline);
+    }
+    return panel;
   }
   function renderJobs(jobs, title, emptyMessage) {
     select('#job-results-title').textContent = title;
@@ -99,7 +164,9 @@ export function initJobSearch() {
       const heading = node('h3', job.title); heading.dir = 'auto';
       card.append(company, heading,
         node('p', [job.location || 'Location not published', job.seniority || 'Seniority unknown'].join(' · ')),
-        node('small', `${words(job.status)} · last seen ${date(job.last_seen)}`));
+        node('small', `Found ${date(job.first_seen)} · last seen ${date(job.last_seen)}`));
+      const tracked = tracker.items.find((item) => item.identity === job.identity);
+      if (tracked) card.append(statusBadge(tracked));
       if (!job.description_available) card.append(node('p', 'Description unavailable'));
       card.addEventListener('click', () => showDetail(job.identity));
       return card;
@@ -115,6 +182,7 @@ export function initJobSearch() {
       const heading = node('h2', job.title); heading.dir = 'auto';
       detail.replaceChildren(node('span', job.company || 'Employer not published', 'js-company'), heading,
         node('p', [job.location || 'Location not published', job.employment_type, job.remote_type, job.seniority].filter(Boolean).join(' · ')),
+        node('p', `Found ${date(job.first_seen)} · last seen ${date(job.last_seen)}`, 'js-note'),
         node('p', job.status === 'unavailable' ? 'Previously saved posting is now unavailable. Verify directly with the employer.' : 'Active status unverified. Public page presence does not confirm this job is still open.', 'js-warning'));
       const links = node('div', undefined, 'js-links');
       const posting = externalLink(job.job_url, 'Open posting ↗');
@@ -128,6 +196,9 @@ export function initJobSearch() {
         applyHere.addEventListener('click', () => window.dispatchEvent(new CustomEvent('studio:apply', { detail: { url: job.job_url } })));
         detail.append(applyHere);
       }
+      const trackSlot = node('div');
+      const drawTrack = () => trackSlot.replaceChildren(trackPanel(job.identity, () => { drawTrack(); if (mode === 'tracker') showTracker(true); }));
+      drawTrack(); detail.append(trackSlot);
       const remove = node('button', 'Remove opportunity', 'js-remove');
       remove.type = 'button'; remove.disabled = searching || removing;
       const removalStatus = node('p', '', 'js-note'); removalStatus.setAttribute('role', 'status');
@@ -147,7 +218,7 @@ export function initJobSearch() {
       if (!apply) detail.append(node('p', 'No explicit application URL was found. Use the posting link to check available options.', 'js-note'));
       detail.append(node('h3', 'Description'), job.description ? content(job.description) : node('p', 'Description not published or not extracted.'));
       detail.append(node('h3', 'Requirements'), job.requirements ? content(job.requirements) : node('p', 'Requirements were not extracted as a separate field; they may be included in the description.'));
-      detail.append(node('p', `First seen ${date(job.first_seen)} · last seen ${date(job.last_seen)} · ${words(job.extraction_method)} · original text, not translated`, 'js-note'));
+      detail.append(node('p', `Found ${date(job.first_seen)} · last seen ${date(job.last_seen)} · ${words(job.extraction_method)} · original text, not translated`, 'js-note'));
       if (job.queries?.length) {
         const provenance = node('details'); provenance.append(node('summary', 'Queries that discovered this job'));
         provenance.append(...job.queries.map((query) => node('p', query, 'js-note')));
@@ -181,12 +252,56 @@ export function initJobSearch() {
     } catch (error) { if (version === listVersion && mode === 'saved') results.replaceChildren(empty(error.message)); }
     finally { if (version === listVersion) submit.disabled = false; }
   }
+  function showTracked(item) {
+    const version = ++detailVersion;
+    for (const card of results.querySelectorAll('.js-card')) card.setAttribute('aria-pressed', String(card.dataset.identity === item.identity));
+    const draw = () => {
+      if (version !== detailVersion) return;
+      const current = tracker.items.find((entry) => entry.identity === item.identity);
+      if (!current) { clearDetail(); showTracker(true); return; }
+      const heading = node('h2', current.title); heading.dir = 'auto';
+      detail.replaceChildren(node('span', current.company || 'Employer not published', 'js-company'), heading);
+      const links = node('div', undefined, 'js-links');
+      for (const [value, label] of [[current.job_url, 'Open posting ↗'], [current.apply_url, 'Published application page ↗']]) {
+        const link = externalLink(value, label); if (link) links.append(link);
+      }
+      const open = node('button', 'View saved job details', 'text-button'); open.type = 'button';
+      open.addEventListener('click', () => showDetail(current.identity));
+      detail.append(links, open, trackPanel(current.identity, () => { showTracker(true); draw(); }));
+    };
+    draw();
+  }
+  function showTracker(keepDetail = false) {
+    mode = 'tracker'; ++listVersion;
+    filterForm.querySelector('button[type="submit"]').disabled = false;
+    buttons(); if (!keepDetail) clearDetail();
+    const items = tracker.items.filter((item) => !trackerFilter || item.status === trackerFilter);
+    select('#job-results-title').textContent = `${tracker.items.length} tracked ${tracker.items.length === 1 ? 'job' : 'jobs'}`;
+    const chips = node('div', undefined, 'js-chips'); chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Filter tracker by status');
+    for (const status of ['', ...tracker.statuses]) {
+      const count = status ? tracker.items.filter((item) => item.status === status).length : tracker.items.length;
+      const chip = node('button', `${status ? words(status) : 'All'} ${count}`); chip.type = 'button';
+      chip.setAttribute('aria-pressed', String(trackerFilter === status));
+      chip.addEventListener('click', () => { trackerFilter = status; showTracker(); });
+      chips.append(chip);
+    }
+    results.replaceChildren(chips, ...(items.length ? items.map((item) => {
+      const card = node('button', undefined, 'js-card'); card.type = 'button'; card.dataset.identity = item.identity;
+      card.setAttribute('aria-pressed', 'false');
+      const company = node('span', item.company || 'Employer not published', 'js-company'); company.dir = 'auto';
+      const heading = node('h3', item.title); heading.dir = 'auto';
+      card.append(company, heading, statusBadge(item),
+        node('small', `${item.events.length} ${item.events.length === 1 ? 'update' : 'updates'} · first logged ${day(item.events[0].event_date)}`));
+      card.addEventListener('click', () => showTracked(item));
+      return card;
+    }) : [empty(tracker.items.length ? 'No tracked jobs with this status.' : 'Nothing tracked yet. Open a job and add a status to start tracking.')]));
+  }
   function showLatest() {
     if (!latest) return;
     mode = 'latest'; ++listVersion;
     filterForm.querySelector('button[type="submit"]').disabled = false;
     buttons(); clearDetail();
-    renderJobs(latest.jobs, `${latest.jobs.length} extracted ${latest.jobs.length === 1 ? 'job' : 'jobs'} from latest search`,
+    renderJobs([...latest.jobs].sort(byFound), `${latest.jobs.length} extracted ${latest.jobs.length === 1 ? 'job' : 'jobs'} from latest search`,
       latest.summary.status === 'partial' ? 'No job records extracted in this partial search. Discovered URLs are not validated job records. Review failures and limits above.' : 'No job records extracted. Google is not a complete index; try different keywords.');
   }
   function renderReport(data, keywords) {
@@ -216,6 +331,7 @@ export function initJobSearch() {
       select('#job-backend').textContent = 'Backend setup needed';
       status.textContent = `${error.message} CV editing remains available.`;
     } finally { loading = false; reload.disabled = false; buttons(); }
+    try { tracker = await api('/tracker'); } catch { /* tracker stays empty until the backend is available */ }
     if (mode === 'saved') await loadSaved();
   }
 
@@ -241,6 +357,10 @@ export function initJobSearch() {
   });
   latestButton.addEventListener('click', showLatest);
   savedButton.addEventListener('click', () => { mode = 'saved'; buttons(); loadSaved(); });
+  trackerButton.addEventListener('click', async () => {
+    try { tracker = await api('/tracker'); } catch (error) { searchStatus.textContent = error.message; }
+    showTracker();
+  });
   reload.addEventListener('click', () => { mode = 'saved'; buttons(); connect(); });
   filterForm.addEventListener('submit', (event) => { event.preventDefault(); loadSaved(true); });
   select('#job-previous').addEventListener('click', () => { if (page > 1) { page -= 1; loadSaved(); } });

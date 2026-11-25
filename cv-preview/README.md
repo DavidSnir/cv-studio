@@ -96,6 +96,13 @@ Use **Reload saved jobs** to reconnect after updating settings.
    remains a historical count. This uses no credits and does not affect the employer's posting.
    Raw search history is retained, and a future search may discover and save the opportunity again.
    Removal is disabled during a search or another removal.
+6. Jobs are listed newest first by **Date found** (default) or **Last seen**, and every card and detail
+   shows both dates. Select a job and use **Tracker** to log a dated status (interested, applied,
+   interview, offer, rejected, withdrawn) with an optional note. The **Tracker** view lists tracked
+   jobs by latest status date, with status filters and a per-job timeline; entries can be removed.
+   Tracking is local SQLite only (`tracked_jobs`, `tracking_events`), uses no credits, sends nothing
+   to employers, and survives removing the saved opportunity. It records what you tell it; it does
+   not detect applications or employer replies.
 
 The search server invokes only a fixed Python module with bounded JSON over stdin. `.env` is read on the
 server and only documented backend settings are loaded; exported process settings take precedence.
