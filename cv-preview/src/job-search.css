@@ -79,3 +79,54 @@ body[data-workspace="jobs"] .app-footer { display: none; }
 .js-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .js-chips button { border: 1px solid var(--border); background: #fff; padding: 6px 11px; border-radius: 999px; font-size: 11px; text-transform: capitalize; color: var(--muted); cursor: pointer; }
 .js-chips [aria-pressed="true"] { background: #eef4eb; border-color: #4f8a72; color: var(--accent); }
+
+/* ── Resume tracker tab ─────────────────────────────────────────────── */
+body[data-workspace="tracker"] #open-file,
+body[data-workspace="tracker"] #export-pdf,
+body[data-workspace="tracker"] .app-footer { display: none; }
+
+.resume-tracker { flex: 1; min-height: 0; overflow: auto; padding: 28px 34px; }
+.resume-tracker[hidden] { display: none; }
+.rt-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.rt-heading h1 { font: 36px Georgia, serif; letter-spacing: -1px; margin: 9px 0; }
+.rt-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.rt-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 9px; background: #fff; }
+.rt-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.rt-table thead th { padding: 11px 14px; text-align: start; font-size: 11px; font-weight: 650; color: var(--muted); background: #f7f9f4; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.rt-table tbody tr { border-bottom: 1px solid var(--border); }
+.rt-table tbody tr:last-child { border-bottom: 0; }
+.rt-table tbody tr:hover { background: #fafcf8; }
+.rt-table td { padding: 11px 14px; vertical-align: middle; }
+
+.rt-company { color: var(--accent); font-size: 11px; font-weight: 650; white-space: nowrap; }
+.rt-role { font-weight: 500; min-width: 160px; }
+.rt-status-cell { white-space: nowrap; min-width: 150px; }
+.rt-status-cell .js-status { display: inline-block; }
+.rt-since { display: block; font-size: 11px; color: var(--muted); margin-top: 3px; }
+.rt-none { color: var(--muted); font-size: 12px; }
+
+.rt-select-cell select { font: 13px inherit; border: 1px solid #cdd5c9; border-radius: 5px; padding: 7px 9px; background: #fff; color: #253c3b; min-width: 130px; text-transform: capitalize; }
+.rt-date-cell input { font: 13px inherit; border: 1px solid #cdd5c9; border-radius: 5px; padding: 7px 9px; background: #fff; color: #253c3b; width: 130px; }
+.rt-note-cell input { font: 13px inherit; border: 1px solid #cdd5c9; border-radius: 5px; padding: 7px 9px; background: #fff; color: #253c3b; width: 100%; min-width: 110px; }
+.rt-save-cell { white-space: nowrap; }
+.rt-save-btn { font-size: 12px; padding: 7px 14px; }
+.rt-msg { margin-inline-start: 8px; font-size: 11px; color: var(--accent); }
+.rt-empty { padding: 32px; color: var(--muted); font-size: 13px; text-align: center; }
+
+@media (max-width: 760px) {
+  .resume-tracker { padding: 22px 16px; }
+  .rt-heading h1 { font-size: 28px; }
+  .rt-table { font-size: 12px; }
+  .rt-table thead { display: none; }
+  .rt-table tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; padding: 14px; border-bottom: 1px solid var(--border); }
+  .rt-table td { padding: 2px 0; border: 0; }
+  .rt-company { grid-column: 1; }
+  .rt-role { grid-column: 2; }
+  .rt-status-cell { grid-column: 1; }
+  .rt-select-cell { grid-column: 2; }
+  .rt-date-cell { grid-column: 1; }
+  .rt-note-cell { grid-column: 2; }
+  .rt-save-cell { grid-column: 1 / -1; }
+  .rt-select-cell select, .rt-date-cell input, .rt-note-cell input { width: 100%; }
+}

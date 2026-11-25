@@ -7,10 +7,12 @@ import { initInventoryGraph } from './inventory-graph.js';
 import { initWorkspaceTabs } from './workspace-tabs.js';
 import { initJobSearch } from './job-search.js';
 import { initJobApplication } from './job-application.js';
+import { initResumeTracker } from './resume-tracker.js';
 
 initInventoryGraph();
 initJobSearch();
 initJobApplication();
+initResumeTracker();
 initWorkspaceTabs();
 
 const editor = createMarkdownEditor({

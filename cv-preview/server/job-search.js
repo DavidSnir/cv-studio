@@ -123,7 +123,7 @@ export function createJobSearchLibrary(directory, { run = createJobSearchRunner(
         if (route === '/status' && !url.search) operation = 'status';
         else if (route === '/tracker' && !url.search) operation = 'tracker';
         else if (route === '/saved') {
-          const allowed = new Set(['query', 'company', 'location', 'seniority', 'sort', 'page']);
+          const allowed = new Set(['query', 'company', 'location', 'seniority', 'sort', 'page', 'source']);
           if ([...url.searchParams.keys()].some((key) => !allowed.has(key)) || [...allowed].some((key) => url.searchParams.getAll(key).length > 1)) throw fail(400, 'filter', 'Unsupported saved-job filter.');
           payload = Object.fromEntries(url.searchParams);
           if ('page' in payload) payload.page = Number(payload.page);

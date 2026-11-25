@@ -27,7 +27,7 @@ class PreviewError(Exception):
 def validate(operation, payload):
     allowed = {
         "status": set(),
-        "saved": {"query", "company", "location", "seniority", "sort", "page"},
+        "saved": {"query", "company", "location", "seniority", "sort", "page", "source"},
         "detail": {"identity"},
         "remove": {"identity", "removal_approved"},
         "tracker": set(),
@@ -70,11 +70,14 @@ def validate(operation, payload):
         raise PreviewError(400, "approval_required", "Confirm removal of this saved opportunity.")
     if operation == "saved":
         sort, seniority = payload.get("sort", "last_seen"), payload.get("seniority", "")
+        source = payload.get("source", "")
         if (
             not isinstance(sort, str)
             or sort not in {"first_seen", "last_seen"}
             or not isinstance(seniority, str)
             or seniority not in {"", "Junior", "Mid", "Senior"}
+            or not isinstance(source, str)
+            or len(source) > 100
         ):
             raise PreviewError(400, "invalid_filter", "Choose an available filter or sort order.")
         if type(payload.get("page", 1)) is not int or not 1 <= payload.get("page", 1) <= 100_000:
@@ -158,15 +161,16 @@ def dispatch(operation, payload, settings):
                 raise PreviewError(404, "tracker_not_found", "That tracker entry no longer exists.")
             return {"items": database.tracker(), "statuses": list(TRACK_STATUSES)}
         if operation == "saved":
-            return database.job_page(source="comeet", **payload)
+            return database.job_page(**payload)
         if operation == "remove":
-            if not database.remove_job(payload["identity"], source="comeet"):
+            rows = database.jobs(identity=payload["identity"], include_content=False)
+            if not rows or not database.remove_job(payload["identity"], source=rows[0]["source"]):
                 raise PreviewError(
                     404, "job_not_found", "This job is no longer in the saved database."
                 )
             return {"removed": True, "identity": payload["identity"]}
         if operation == "detail":
-            rows = database.jobs(identity=payload["identity"], source="comeet")
+            rows = database.jobs(identity=payload["identity"])
             if not rows:
                 raise PreviewError(
                     404, "job_not_found", "This job is no longer in the saved database."

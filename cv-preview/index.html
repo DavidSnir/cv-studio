@@ -19,6 +19,7 @@
           <button id="editor-tab" type="button" role="tab" data-workspace="editor" aria-selected="true" aria-controls="editor-workspace">CV editor</button>
           <button id="open-inventory" type="button" role="tab" data-workspace="inventory" aria-selected="false" aria-controls="inventory-browser" tabindex="-1">Inventory graph</button>
           <button id="job-search-tab" type="button" role="tab" data-workspace="jobs" aria-selected="false" aria-controls="job-search" tabindex="-1">Job search</button>
+          <button id="resume-tracker-tab" type="button" role="tab" data-workspace="tracker" aria-selected="false" aria-controls="resume-tracker" tabindex="-1">My resumes</button>
         </nav>
         <div class="header-actions">
           <span class="privacy-note"><span class="status-dot" aria-hidden="true"></span><span id="privacy-copy">Local &amp; private</span></span>
@@ -138,6 +139,29 @@
             <div class="ja-actions"><button id="application-check" class="button button-secondary" type="button">Check application status</button><button id="application-close" class="text-button" type="button">Close application</button></div>
           </div>
         </section>
+      </section>
+      <section id="resume-tracker" class="resume-tracker" role="tabpanel" aria-labelledby="resume-tracker-tab" hidden>
+        <div class="rt-heading">
+          <div><span class="eyebrow">YOUR APPLICATIONS</span><h1>My resumes.</h1></div>
+          <button id="rt-reload" type="button" class="text-button">Reload</button>
+        </div>
+        <p id="rt-status" role="status" aria-live="polite" class="js-note"></p>
+        <div class="rt-table-wrap">
+          <table class="rt-table" aria-label="Resume applications">
+            <thead>
+              <tr>
+                <th scope="col">Company</th>
+                <th scope="col">Role</th>
+                <th scope="col">Status</th>
+                <th scope="col">Log update</th>
+                <th scope="col"><span class="rt-sr-only">Date</span></th>
+                <th scope="col"><span class="rt-sr-only">Note</span></th>
+                <th scope="col"><span class="rt-sr-only">Save</span></th>
+              </tr>
+            </thead>
+            <tbody id="rt-body"></tbody>
+          </table>
+        </div>
       </section>
       <footer class="app-footer"><span id="status" role="status">Choose a CV to begin. Your document stays local; files change only when you Save.</span><span>PDF opens your browser’s print dialog.</span></footer>
     </div>
