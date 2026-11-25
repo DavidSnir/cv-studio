@@ -80,7 +80,7 @@ with their evidence IDs, and active preferences. Private items are marked `[priv
 
 ```ts
 get(id) → { type: 'entry'|'fact'|'skill'|'preference', record, facts?, sources?, links: { out, in } } | null
-search(text, { limit = 20 } = {}) → [{ type, id, entry_id?, snippet }]   // case-insensitive substring
+search(text, { limit = 20, includePrivate = true } = {}) → [{ type, id, entry_id?, snippet }]   // case-insensitive substring
 evidence(skillIdOrName) → { skill, supported: boolean, paths: [{ via: 'link'|'tools', ids: [..] }], warnings: [] }
 validate() → { errors: Issue[], warnings: Issue[] }      // integrity of the stored memory
 propose(changes, { actor, note? }) → { ok: true, id, diff, warnings } | { ok: false, errors, warnings }
@@ -101,6 +101,29 @@ before, after, note, proposal_id }`.
   changed since its base): the caller must propose again. Commit is the only write path.
 - Errors thrown by the module are `MemoryError` with `code` and `message`; they never include
   SQL text.
+
+### Privacy of what the methods return
+
+- `snapshot` and `search` can leave private items out (`includePrivate: false`). `search` with
+  `includePrivate: false` also hides public facts under a private entry and private skills.
+  `limit` must be a positive integer, otherwise the default applies (as for `history`).
+- `get`, `evidence`, `history`, and the `diff` and `warnings` of `propose` always return private
+  content, as stored. They are for the owner. A caller that produces anything employer-facing (the
+  MCP server, the CLI, the UI, the generation pipeline) must filter private items itself and must
+  not pass these results on unfiltered.
+- `history` and the `proposals` table keep private content forever: `changes.before`/`after`
+  hold full records (a deleted private entry is kept in `before` with its cascade), and proposals
+  keep their `ops` and `diff`, committed or not. The module has no purge or redact path, and
+  backup files copy it too. A "forget" operation is a planned follow-up, not part of this API.
+- Link changes are recorded in `changes` under the link's `from_id`; the whole link is in
+  `before`/`after`. `history({ targetId })` with a link's `to_id` does not find them.
+- Fact and source IDs assigned by the module are never reused after a delete (the next number is
+  taken from live rows and from history).
+- Short fields (metric `value`/`unit`/`scope`/`baseline`, source `kind`, skill `category` and
+  `proficiency`) must not contain line breaks or control characters. The snapshot also flattens
+  every free-text field to one line.
+- `start_date` may not be `present`; only `end_date` may. `note` of `propose` must be a string if
+  given. `discard(proposalId, { actor? })` only closes an open proposal.
 
 ## Integrity rules (run on every proposal; `validate()` runs them on stored memory)
 

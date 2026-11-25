@@ -3,7 +3,11 @@ import { indexState } from './model.js';
 import { evidenceFor } from './evidence.js';
 import { isStale } from './rules.js';
 
-const flat = (s) => String(s).replace(/\s+/g, ' ').trim();
+// Every user-supplied value goes through flat(), so no field can add lines or headings.
+const flat = (s) =>
+  String(s)
+    .replace(/[\s\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ')
+    .trim();
 const fmt = (v) =>
   Array.isArray(v)
     ? v.map(fmt).join(', ')
@@ -18,11 +22,11 @@ function categoryRank(c) {
 }
 
 function metricText(m) {
-  let s = `${m.value}${m.unit ? ` ${m.unit}` : ''}`;
-  if (m.scope) s += `, scope: ${m.scope}`;
-  if (m.baseline !== null && m.baseline !== undefined) s += `, baseline: ${m.baseline}`;
+  let s = `${flat(m.value)}${m.unit ? ` ${flat(m.unit)}` : ''}`;
+  if (m.scope) s += `, scope: ${flat(m.scope)}`;
+  if (m.baseline !== null && m.baseline !== undefined) s += `, baseline: ${flat(m.baseline)}`;
   if (m.estimate) s += ', estimate';
-  if (m.details) s += `, details: ${JSON.stringify(m.details)}`;
+  if (m.details) s += `, details: ${flat(JSON.stringify(m.details))}`;
   return s;
 }
 
@@ -57,18 +61,23 @@ export function renderSnapshot(state, { includePrivate = true, now }) {
       lines.push(`## ${heading(current)}`, '');
     }
     const dates =
-      e.start_date || e.end_date ? ` (${e.start_date ?? '?'} – ${e.end_date ?? '?'})` : '';
+      e.start_date || e.end_date
+        ? ` (${flat(e.start_date ?? '?')} – ${flat(e.end_date ?? '?')})`
+        : '';
     const tags = [];
     if (e.visibility === 'private') tags.push('[private]');
-    if (isStale(e.last_confirmed, now)) tags.push(`[stale: last confirmed ${e.last_confirmed}]`);
+    if (isStale(e.last_confirmed, now)) {
+      tags.push(`[stale: last confirmed ${flat(e.last_confirmed)}]`);
+    }
     lines.push(
       `### ${e.id}${e.title ? ` — ${flat(e.title)}` : ''}${e.organization ? ` @ ${flat(e.organization)}` : ''}${dates}${tags.length ? ` ${tags.join(' ')}` : ''}`,
     );
     if (e.last_confirmed && !isStale(e.last_confirmed, now))
-      lines.push(`- last confirmed: ${e.last_confirmed}`);
+      lines.push(`- last confirmed: ${flat(e.last_confirmed)}`);
     const extra = Object.keys(e.extra ?? {}).sort();
-    if (extra.length)
-      lines.push(`- ${extra.map((k) => `${k}: ${flat(fmt(e.extra[k]))}`).join('; ')}`);
+    if (extra.length) {
+      lines.push(`- ${extra.map((k) => `${flat(k)}: ${flat(fmt(e.extra[k]))}`).join('; ')}`);
+    }
     for (const f of ix.factsByEntry.get(e.id) ?? []) {
       if (!visible(f.id)) continue;
       const personal =
@@ -89,7 +98,9 @@ export function renderSnapshot(state, { includePrivate = true, now }) {
         ? `shareable${s.reference ? `, ref: ${flat(s.reference)}` : ''}`
         : 'not shareable';
       const priv = includePrivate && ix.isSourcePrivate(s) ? ' [private]' : '';
-      lines.push(`- ${s.id} (${owner}) [${s.kind}]${priv} supports: ${flat(s.supports)}; ${ref}`);
+      lines.push(
+        `- ${s.id} (${owner}) [${flat(s.kind)}]${priv} supports: ${flat(s.supports)}; ${ref}`,
+      );
     }
     lines.push('');
   }
@@ -114,6 +125,7 @@ export function renderSnapshot(state, { includePrivate = true, now }) {
       const evidence = [...new Set(paths.map((p) => p.ids[p.ids.length - 1]))].sort();
       const meta = [s.category, s.explicit ? 'explicit' : 'derived', s.proficiency]
         .filter(Boolean)
+        .map(flat)
         .join(', ');
       const priv = s.visibility === 'private' ? ' [private]' : '';
       const desc = s.description ? ` — ${flat(s.description)}` : '';

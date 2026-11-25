@@ -41,10 +41,16 @@ export function propose(ctx, changes, { actor, note } = {}) {
   if (!Array.isArray(changes) || changes.length === 0) {
     throw new MemoryError('empty_proposal', 'A proposal needs a non-empty array of operations.');
   }
+  if (note !== undefined && note !== null && typeof note !== 'string') {
+    throw new MemoryError('invalid_note', 'The note must be a string.');
+  }
   const at = now().toISOString();
   let result;
-  db.exec('BEGIN');
+  let base;
+  // IMMEDIATE takes the write lock, so the base ID is the state the diff is computed on.
+  db.exec('BEGIN IMMEDIATE');
   try {
+    base = store.latestChangeId(db);
     result = evaluate(db, changes, at, now);
   } finally {
     db.exec('ROLLBACK');
@@ -58,13 +64,13 @@ export function propose(ctx, changes, { actor, note } = {}) {
      VALUES (?, 'open', ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id,
-    store.latestChangeId(db),
+    base,
     actor,
     note ?? null,
     JSON.stringify(result.resolved),
     diff,
     JSON.stringify(result.warnings),
-    at,
+    now().toISOString(),
   );
   return { ok: true, id, diff, warnings: result.warnings };
 }
@@ -112,11 +118,17 @@ export function commit(ctx, proposalId, { actor } = {}) {
   }
 }
 
-export function discard(ctx, proposalId) {
+// The update only touches a proposal that is still open, so a concurrent commit is never undone.
+export function discard(ctx, proposalId, { actor } = {}) {
   const { db, now } = ctx;
   const row = loadOpen(db, proposalId);
-  db.prepare(`UPDATE proposals SET status = 'discarded', resolved_at = ? WHERE id = ?`).run(
-    now().toISOString(),
-    row.id,
-  );
+  const res = db
+    .prepare(
+      `UPDATE proposals SET status = 'discarded', resolved_at = ?, resolved_by = ?
+       WHERE id = ? AND status = 'open'`,
+    )
+    .run(now().toISOString(), typeof actor === 'string' ? actor : null, row.id);
+  if (res.changes === 0) {
+    throw new MemoryError('proposal_not_open', `Proposal ${proposalId} is no longer open.`);
+  }
 }

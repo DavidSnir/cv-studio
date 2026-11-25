@@ -43,6 +43,7 @@ export function search(state, text, { limit = 20, includePrivate = true } = {}) 
   if (typeof text !== 'string' || text.trim() === '') {
     throw new MemoryError('invalid_query', 'Search text must be a non-empty string.');
   }
+  const max = Number.isInteger(limit) && limit > 0 ? limit : 20;
   const needle = text.toLowerCase();
   const ix = indexState(state);
   const out = [];
@@ -67,7 +68,7 @@ export function search(state, text, { limit = 20, includePrivate = true } = {}) 
   for (const f of state.facts) consider('fact', f.id, f.entry_id, [f.text]);
   for (const s of state.skills) consider('skill', s.id, null, [s.name, s.description, s.id]);
   for (const p of state.preferences) consider('preference', p.id, null, [p.rule]);
-  return out.slice(0, limit);
+  return out.slice(0, max);
 }
 
 export function evidence(state, skillIdOrName) {

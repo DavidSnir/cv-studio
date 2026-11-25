@@ -1,15 +1,20 @@
 const MAX_PATHS = 100;
 
+// Each skill is expanded at most once, so cycles are ignored and a layered graph of skills costs
+// one visit per skill, not one per path. A skill reached by several routes shows under the first.
 function linkPaths(ix, skill, restrict) {
   const out = [];
+  const expanded = new Set([skill.id]);
   function walk(node, path) {
     for (const l of ix.out(node)) {
       if (l.type !== 'demonstrates' || out.length >= MAX_PATHS) continue;
       const to = l.to_id;
-      if (path.includes(to)) continue; // cycles are ignored
       if (restrict && ix.isPrivate(to)) continue;
-      if (ix.skills.has(to)) walk(to, [...path, to]);
-      else if (ix.entries.has(to) || ix.facts.has(to)) {
+      if (ix.skills.has(to)) {
+        if (expanded.has(to)) continue;
+        expanded.add(to);
+        walk(to, [...path, to]);
+      } else if (ix.entries.has(to) || ix.facts.has(to)) {
         out.push({ via: 'link', ids: [...path, to] });
       }
     }

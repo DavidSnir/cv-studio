@@ -39,11 +39,20 @@ const optText = z.string().nullish();
 const visibility = z.enum(VISIBILITY).default('public');
 const extra = z.record(z.string(), z.unknown()).default({});
 
+// Short fields appear inline in the snapshot, so they may not contain line breaks or control
+// characters (free text is flattened when rendered).
+export const CONTROL_RE = /[\p{Cc}\p{Zl}\p{Zp}]/u;
+const short = z
+  .string()
+  .refine((s) => !CONTROL_RE.test(s), 'must not contain newlines or control characters');
+const shortText = short.min(1);
+const optShort = short.nullish();
+
 const metric = z.strictObject({
-  value: z.union([z.number(), z.string()]),
-  unit: optText,
-  scope: optText,
-  baseline: z.union([z.number(), z.string()]).nullish(),
+  value: z.union([z.number(), short]),
+  unit: optShort,
+  scope: optShort,
+  baseline: z.union([z.number(), short]).nullish(),
   estimate: z.boolean(),
   details: z.record(z.string(), z.unknown()).nullish(),
 });
@@ -92,7 +101,7 @@ function sourceShape(idSchema) {
     id: idSchema,
     entry_id: optText,
     fact_id: optText,
-    kind: text,
+    kind: shortText,
     supports: text,
     reference: optText,
     shareable: z.boolean().default(false),
@@ -103,9 +112,9 @@ function skillShape(idSchema) {
   return z.strictObject({
     id: idSchema,
     name: text,
-    category: optText,
+    category: optShort,
     explicit: z.boolean(),
-    proficiency: optText,
+    proficiency: optShort,
     description: optText,
     visibility,
   });

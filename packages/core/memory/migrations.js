@@ -110,24 +110,36 @@ export function backupFile(db, filePath, oldVersion, now) {
   for (let n = 2; fs.existsSync(target); n += 1) {
     target = `${filePath}.bak-v${oldVersion}-${stamp}-${n}`;
   }
-  db.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`);
+  try {
+    db.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`);
+  } catch {
+    throw new MemoryError(
+      'backup_failed',
+      'Could not back up the memory file before migrating; nothing was changed.',
+    );
+  }
   return target;
 }
 
 export function migrate(db) {
   db.exec('BEGIN IMMEDIATE');
+  let version = 0;
   try {
     const current = userVersion(db);
     for (const m of MIGRATIONS) {
       if (m.version <= current) continue;
+      version = m.version;
       db.exec(m.sql);
       db.exec(`PRAGMA user_version = ${m.version}`);
     }
     db.exec('COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');
-    throw e instanceof MemoryError
-      ? e
-      : new MemoryError('migration_failed', 'The memory database migration failed.');
+    if (e instanceof MemoryError) throw e;
+    const code = typeof e?.code === 'string' ? e.code : 'unknown';
+    throw new MemoryError(
+      'migration_failed',
+      `The memory database migration to version ${version} failed (${code}); the file was left unchanged.`,
+    );
   }
 }

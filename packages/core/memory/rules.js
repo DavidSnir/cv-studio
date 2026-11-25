@@ -57,14 +57,14 @@ export function checkState(state, { now }) {
     }
     if (ix.skills.has(e.id))
       err('duplicate_id', `ID "${e.id}" is used by an entry and a skill.`, e.id);
-    for (const [field, value] of [
-      ['start_date', e.start_date],
-      ['end_date', e.end_date],
+    for (const [field, value, allowPresent] of [
+      ['start_date', e.start_date, false],
+      ['end_date', e.end_date, true],
     ]) {
-      if (value != null && !isDateOrPresent(value)) {
+      if (value != null && !(allowPresent ? isDateOrPresent(value) : isDate(value))) {
         err(
           'invalid_date',
-          `Entry ${e.id}: ${field} "${value}" is not YYYY, YYYY-MM, YYYY-MM-DD or "present".`,
+          `Entry ${e.id}: ${field} "${value}" is not YYYY, YYYY-MM, YYYY-MM-DD${allowPresent ? ' or "present"' : ''}.`,
           e.id,
         );
       }

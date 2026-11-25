@@ -62,7 +62,7 @@ export function openMemory({ path: filePath, now = () => new Date() } = {}) {
     validate: () => guard(() => queries.validate(loadState(db), now())),
     propose: (changes, opts) => guard(() => proposals.propose(ctx, changes, opts)),
     commit: (proposalId, opts) => guard(() => proposals.commit(ctx, proposalId, opts)),
-    discard: (proposalId) => guard(() => proposals.discard(ctx, proposalId)),
+    discard: (proposalId, opts) => guard(() => proposals.discard(ctx, proposalId, opts)),
     history: (opts) => guard(() => queries.history(db, opts)),
   };
 }

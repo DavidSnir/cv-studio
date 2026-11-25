@@ -244,12 +244,16 @@ export const idExists = {
   preference: (db, id) => !!one(db, 'SELECT 1 AS x FROM preferences WHERE id = ?', id),
 };
 
-// Highest N among IDs of the form `${prefix}${N}` in the given table column.
+// Highest N among IDs of the form `${prefix}${N}`, in the live table and in history, so the ID of
+// a deleted fact or source is never handed out again.
 export function maxSuffix(db, table, prefix) {
+  const like = `${prefix.replace(/[\\%_]/g, '\\$&')}%`;
   const rows = all(
     db,
-    `SELECT id FROM ${table} WHERE id LIKE ? ESCAPE '\\'`,
-    `${prefix.replace(/[\\%_]/g, '\\$&')}%`,
+    `SELECT id FROM ${table} WHERE id LIKE ? ESCAPE '\\'
+     UNION SELECT target_id AS id FROM changes WHERE target_id LIKE ? ESCAPE '\\'`,
+    like,
+    like,
   );
   let max = 0;
   for (const { id } of rows) {
