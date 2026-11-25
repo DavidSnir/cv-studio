@@ -260,6 +260,20 @@ export function maxSuffix(db, table, prefix) {
     const rest = id.slice(prefix.length);
     if (/^\d+$/.test(rest)) max = Math.max(max, Number(rest));
   }
+  // Records removed by a cascade (delete_entry, delete_fact) also live inside the before/after
+  // JSON of history, as `"id":"<prefix>N"`. Their creation rows already name them in target_id,
+  // so this is a second net (for example for history written by other tools), not the only one.
+  const jsonLike = `%"id":"${like}`;
+  const idInJson = new RegExp(`"id":"${prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\d+)"`, 'g');
+  for (const { text } of all(
+    db,
+    `SELECT COALESCE(before, '') || COALESCE(after, '') AS text FROM changes
+     WHERE before LIKE ? ESCAPE '\\' OR after LIKE ? ESCAPE '\\'`,
+    jsonLike,
+    jsonLike,
+  )) {
+    for (const m of text.matchAll(idInJson)) max = Math.max(max, Number(m[1]));
+  }
   return max;
 }
 export const maxFactPosition = (db, entryId) =>

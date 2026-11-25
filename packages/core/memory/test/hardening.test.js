@@ -381,6 +381,34 @@ test('finding 9: start_date rejects "present"; end_date accepts it', () => {
   );
 });
 
+test('finding 3: IDs removed by a cascade are not reused when the entry is re-created', () => {
+  const memory = seeded();
+  apply(memory, [
+    fact({ entry_id: 'widget-tool', text: 'second' }),
+    fact({ entry_id: 'widget-tool', text: 'third' }),
+    { op: 'upsert_source', source: { entry_id: 'widget-tool', kind: 'note', supports: 'a' } },
+    { op: 'upsert_source', source: { entry_id: 'widget-tool', kind: 'note', supports: 'b' } },
+    { op: 'upsert_source', source: { fact_id: 'widget-tool.f3', kind: 'note', supports: 'c' } },
+  ]);
+  apply(memory, [{ op: 'delete_entry', id: 'widget-tool' }]);
+  apply(memory, [entry({ id: 'widget-tool', title: 'Widget Tool again' })]);
+  const p = propose(memory, [
+    fact({ entry_id: 'widget-tool', text: 'fresh' }),
+    { op: 'upsert_source', source: { entry_id: 'widget-tool', kind: 'note', supports: 'd' } },
+    { op: 'upsert_source', source: { fact_id: 'widget-tool.f4', kind: 'note', supports: 'e' } },
+  ]);
+  assert.equal(p.ok, true, JSON.stringify(p.errors));
+  assert.match(p.diff, /`widget-tool\.f4`/, 'above the old f1..f3');
+  assert.match(p.diff, /`widget-tool\.s3`/, 'above the old s1, s2');
+  assert.doesNotMatch(p.diff, /`widget-tool\.f[123]`/);
+  assert.doesNotMatch(p.diff, /`widget-tool\.s[12]`/);
+  // A fact deleted on its own (with its sources) is covered the same way.
+  apply(memory, [fact({ entry_id: 'acme-corp', text: 'extra' })]);
+  apply(memory, [{ op: 'delete_fact', id: 'acme-corp.f3' }]);
+  const q = propose(memory, [fact({ entry_id: 'acme-corp', text: 'again' })]);
+  assert.match(q.diff, /`acme-corp\.f4`/);
+});
+
 test('finding 9: the proposal note must be a string', () => {
   const memory = open();
   for (const note of [5, {}, ['x'], true]) {
