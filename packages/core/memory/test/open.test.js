@@ -116,3 +116,40 @@ test('history is append-only at the database level', () => {
   assert.ok(memory.history().length > 0);
   memory.close();
 });
+
+test('readOnly never creates, migrates or writes the file', () => {
+  const dir = tempDir();
+  const file = path.join(dir, 'memory.sqlite3');
+  assert.throws(() => openMemory({ path: file, readOnly: true }), { code: 'not_found' });
+  assert.equal(fs.existsSync(file), false);
+  assert.throws(() => openMemory({ path: ':memory:', readOnly: true }), { code: 'invalid_path' });
+
+  const writer = openMemory({ path: file, now: () => NOW });
+  apply(writer, SEED);
+  writer.close();
+  const before = fs.readFileSync(file);
+
+  const reader = openMemory({ path: file, readOnly: true, now: () => NOW });
+  assert.equal(reader.readOnly, true);
+  assert.ok(reader.list().entries.length > 0);
+  assert.match(reader.snapshot(), /acme-corp/);
+  for (const call of [
+    () => reader.propose([]),
+    () => reader.commit('x'),
+    () => reader.discard('x'),
+  ]) {
+    assert.throws(call, (e) => e instanceof MemoryError && e.code === 'read_only');
+  }
+  reader.close();
+  assert.deepEqual(fs.readFileSync(file), before);
+
+  const old = path.join(dir, 'old.sqlite3');
+  const raw = new DatabaseSync(old);
+  raw.exec('CREATE TABLE x (y); PRAGMA user_version = 0;');
+  raw.close();
+  assert.throws(() => openMemory({ path: old, readOnly: true }), { code: 'schema_outdated' });
+  assert.deepEqual(
+    fs.readdirSync(dir).filter((n) => n.includes('.bak-')),
+    [],
+  );
+});
