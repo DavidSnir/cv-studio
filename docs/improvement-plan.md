@@ -12,7 +12,7 @@ Update this section at every phase boundary and whenever a pending decision is r
   - Wave C (lead, with approval): backup, import real inventory, review count report; rewrite `data-model.md`; switch `cv-studio-run` to MCP tools; YAML read-only. Typed-link upgrade is a runtime session with the user.
 - **Decisions:** data folder is repo `data/` (git-ignored), overridable with `CV_STUDIO_DATA`. Driver `node:sqlite` (no FTS5 in Node 22.14, so `search` is substring until needed). Validation with zod. Engine/API scope (§5) stays unchanged until decided before phase 2.
 - **Caution:** never check out or merge a commit from before `adbff8f` and then return to `main`: moving from a commit that tracks `agent/inventory/` or `agent/resumes/` to one that doesn't deletes those files from disk. Run `make backup` first if needed.
-- **Follow-ups:** one-time Prettier reformat when no parallel work is open (`.prettierignore` skips `agent/` and `job-hub/`); `ruff format` changes 2 files; on Windows, `hc run` scripts need Git's `/usr/bin` first on PATH or `bash` resolves to WSL.
+- **Follow-ups:** memory `changes`/`proposals` keep private content forever (append-only); design a user-approved "forget" (purge/redact) operation before memory holds anything the user may want erased (T1 review finding 6). One-time Prettier reformat when no parallel work is open (`.prettierignore` skips `agent/` and `job-hub/`); `ruff format` changes 2 files; on Windows, `hc run` scripts need Git's `/usr/bin` first on PATH or `bash` resolves to WSL.
 - **Pending decisions (ask the user; don't guess):** the engine scope change in §5 (optional `claude-cli`/`api` engines) before phase 2.
 
 Status: proposal (2026-11-25, revised same day). Nothing here is implemented yet. Each section maps
