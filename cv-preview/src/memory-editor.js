@@ -70,6 +70,11 @@ export function initMemoryEditor() {
 
   // ---- Proposal review dialog -------------------------------------------------------------
   function showReview(result) {
+    // Never replace a review that is already on screen: close the newcomer instead.
+    if (proposal) {
+      api('/discard', { proposal_id: result.id }).catch(() => {});
+      return;
+    }
     proposal = result;
     diff.textContent = result.diff;
     const list = warnings.querySelector('ul');
@@ -102,6 +107,7 @@ export function initMemoryEditor() {
         confirmError.textContent = `${result.error || 'The change could not be saved.'} Discard this review and make the change again.`;
         confirmError.hidden = false;
         discard.disabled = false;
+        discard.focus();
         return;
       }
       proposal = null;
@@ -115,6 +121,7 @@ export function initMemoryEditor() {
       confirmError.textContent = `${error.message} Discard this review and try again.`;
       confirmError.hidden = false;
       discard.disabled = false;
+      discard.focus();
     } finally { busy = false; }
   });
   discard.addEventListener('click', () => { if (!busy) closeReview({ discardProposal: true }); });
@@ -282,9 +289,11 @@ export function initMemoryEditor() {
 
   // A delete is proposed like any other change, so its diff (including what it cascades to) is reviewed.
   async function proposeDelete(changes, trigger) {
+    if (busy || proposal) return;
+    busy = true;
     opener = trigger;
     message.textContent = '';
-    await propose(changes, (value) => { message.textContent = [value].flat().filter(Boolean).join(' '); });
+    try { await propose(changes, (value) => { message.textContent = [value].flat().filter(Boolean).join(' '); }); } finally { busy = false; }
   }
 
   // ---- Panels ----------------------------------------------------------------------------

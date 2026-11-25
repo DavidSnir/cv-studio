@@ -96,7 +96,7 @@ export function createInventoryLibrary(rootDirectory, { memoryGraph } = {}) {
         throw fail(403, 'Open inventory from the local CV Preview app.');
       }
       if (url.search) throw fail(400, 'The inventory endpoint does not accept paths or options.');
-      const fromMemory = memoryGraph?.();
+      const fromMemory = memoryGraph?.(request);
       if (fromMemory) return send(200, fromMemory);
       // A new checkout has no personal inventory yet: show an empty graph, not an error.
       const root = await realpath(rootDirectory).catch((error) => { if (error.code === 'ENOENT') return null; throw error; });

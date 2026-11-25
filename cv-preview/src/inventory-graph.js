@@ -286,7 +286,7 @@ export function initInventoryGraph() {
     status.textContent = 'Loading local inventory…';
     reload.disabled = true;
     try {
-      const response = await fetch('/__cv-preview/inventory', { cache: 'no-store' });
+      const response = await fetch('/__cv-preview/inventory', { cache: 'no-store', headers: { 'X-CV-Studio': 'memory' } });
       if (!response.headers.get('content-type')?.includes('application/json')) throw new Error('Inventory is available with npm run dev or npm run preview, not a standalone static page.');
       const result = await response.json();
       if (current !== request) return;

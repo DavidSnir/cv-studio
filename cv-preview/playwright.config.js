@@ -16,7 +16,8 @@ export default defineConfig({
     {
       command: 'npm run dev -- --port 4173 --strictPort',
       url: 'http://127.0.0.1:4173',
-      reuseExistingServer: !process.env.CI,
+      // Never reuse a running server: it could be serving real data.
+      reuseExistingServer: false,
       // Tests must never read the real career memory.
       env: { CV_STUDIO_DATA: emptyDataDir },
     },

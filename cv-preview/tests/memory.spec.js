@@ -162,6 +162,7 @@ test('a stale proposal cannot be approved', async ({ page }) => {
   await page.getByRole('button', { name: 'Approve', exact: true }).click();
   await expect(page.locator('#memory-confirm-error')).toContainText('Memory changed');
   await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Discard', exact: true })).toBeFocused();
   await page.getByRole('button', { name: 'Discard', exact: true }).click();
   expect(readMemory((memory) => memory.get('acme-corp.f2').record.text)).toBe('Cut report time');
 });
@@ -203,4 +204,18 @@ test('reading the real endpoint without a database falls back and never creates 
   expect(response.status()).toBe(409);
   const { existsSync } = await import('node:fs');
   expect(existsSync(databasePath)).toBe(false);
+});
+
+test('overlapping proposals never replace the review on screen', async ({ page }) => {
+  await open(page);
+  await selectEntry(page);
+  const before = readMemory((memory) => memory.history({ limit: 1000 }).length);
+  // A double click starts two proposals; only one review may appear and approving it saves one change.
+  await page.getByRole('button', { name: 'Delete fact acme-corp.f1', exact: true }).dblclick();
+  await expect(page.getByRole('dialog', { name: 'Review this change' })).toBeVisible();
+  await expect(page.locator('#memory-diff')).toContainText('acme-corp.f1');
+  await page.getByRole('button', { name: 'Approve', exact: true }).click();
+  await expect(page.locator('#memory-message')).toHaveText('Saved 1 change to memory.');
+  expect(readMemory((memory) => memory.history({ limit: 1000 }).length)).toBe(before + 1);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, request as httpRequest } from 'node:http';
 import { once } from 'node:events';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { mkdtemp, mkdir, writeFile, rm, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -36,7 +36,7 @@ async function fixture(context, { seed = true } = {}) {
   const post = (route, body) => call(route, { method: 'POST', headers: { ...headers, Origin: base }, body: JSON.stringify(body) });
   return {
     temp, path, base, call, post,
-    inventory: () => fetch(`${base}/__cv-preview/inventory`),
+    inventory: (options = { headers: { 'X-CV-Studio': 'memory' } }) => fetch(`${base}/__cv-preview/inventory`, options),
     read: (work) => { const m = openMemory({ path }); try { return work(m); } finally { m.close(); } },
   };
 }
@@ -105,7 +105,7 @@ test('propose changes nothing; commit applies it as cv-preview; discard drops it
   const discarded = await post('/discard', { proposal_id: proposal.id });
   assert.equal(discarded.status, 200);
   assert.equal(read((m) => m.get('acme-corp.f2').record.text), 'Cut report time');
-  assert.equal((await post('/commit', { proposal_id: proposal.id })).status, 409);
+  assert.equal((await post('/commit', { proposal_id: proposal.id })).status, 403, 'a discarded proposal is no longer issued');
 
   const second = await (await post('/propose', { changes: [edit] })).json();
   const committed = await post('/commit', { proposal_id: second.id });
@@ -113,7 +113,7 @@ test('propose changes nothing; commit applies it as cv-preview; discard drops it
   assert.equal((await committed.json()).changeIds.length, 1);
   assert.equal(read((m) => m.get('acme-corp.f2').record.text), 'Cut report time sharply');
   assert.equal(read((m) => m.history({ limit: 1 })[0].actor), 'cv-preview');
-  assert.equal((await post('/commit', { proposal_id: 'not-a-known-proposal' })).status, 404);
+  assert.equal((await post('/commit', { proposal_id: 'not-a-known-proposal' })).status, 403);
 });
 
 test('rejected proposals return the module errors; stale proposals cannot be committed', async (context) => {
@@ -167,4 +167,83 @@ test('rejects a non-loopback Host header', async (context) => {
     request.end();
   });
   assert.equal(status, 403);
+});
+
+test('the inventory endpoint applies the memory guard when it serves memory, and not for YAML', async (context) => {
+  const { inventory, base } = await fixture(context);
+  assert.equal((await inventory({})).status, 403, 'missing X-CV-Studio header');
+  assert.equal((await inventory({ headers: { 'X-CV-Studio': 'memory', Origin: 'https://untrusted.example' } })).status, 403);
+  assert.equal((await inventory({ headers: { 'X-CV-Studio': 'memory', 'Sec-Fetch-Site': 'cross-site' } })).status, 403);
+  assert.equal((await inventory({ headers: { 'X-CV-Studio': 'memory', Origin: base } })).status, 200);
+  const url = new URL(base);
+  const status = await new Promise((resolve, reject) => {
+    const request = httpRequest({ host: url.hostname, port: url.port, path: '/__cv-preview/inventory', headers: { 'X-CV-Studio': 'memory', Host: 'attacker.example' } }, (response) => { response.resume(); resolve(response.statusCode); });
+    request.on('error', reject);
+    request.end();
+  });
+  assert.equal(status, 403);
+});
+
+test('propose accepts only the editor operations and never the profile', async (context) => {
+  const { post, read } = await fixture(context);
+  const before = read((m) => m.history({ limit: 1000 }).length);
+  const refused = [
+    [{ op: 'upsert_source', source: { id: 'acme-corp.s9', entry_id: 'acme-corp', kind: 'document', supports: 'x' } }],
+    [{ op: 'upsert_skill', skill: { id: 'rust', name: 'Rust', explicit: true } }],
+    [{ op: 'delete_source', id: 'acme-corp.s1' }],
+    [{ op: 'nonsense' }],
+    ['not an object'],
+    [{ op: 'upsert_entry', entry: { id: 'profile', category: 'profile', extra: { email: 'x@example.invalid' } } }],
+    [{ op: 'upsert_entry', entry: { id: 'new-profile', category: 'profile' } }],
+    [{ op: 'delete_entry', id: 'profile' }],
+    [{ op: 'upsert_fact', fact: { entry_id: 'profile', kind: 'other', text: 'x' } }],
+    [{ op: 'delete_fact', id: 'profile.f1' }],
+    [{ op: 'add_link', link: { from_id: 'profile', to_id: 'acme-corp', type: 'related' } }],
+    [{ op: 'remove_link', link: { from_id: 'acme-corp', to_id: 'profile', type: 'related' } }],
+    [{ op: 'delete_fact', id: 'acme-corp.f2' }, { op: 'delete_entry', id: 'profile' }],
+  ];
+  for (const changes of refused) {
+    const response = await post('/propose', { changes });
+    assert.equal(response.status, 400, JSON.stringify(changes));
+    assert(['op_not_allowed', 'profile_protected'].includes((await response.json()).code));
+  }
+  assert.equal(read((m) => m.history({ limit: 1000 }).length), before);
+});
+
+test('only proposals this server issued can be committed or discarded', async (context) => {
+  const { post, read } = await fixture(context);
+  const foreign = read((m) => m.propose([{ op: 'delete_fact', id: 'acme-corp.f2' }], { actor: 'cli' }));
+  assert.equal(foreign.ok, true);
+  for (const route of ['/commit', '/discard']) {
+    const response = await post(route, { proposal_id: foreign.id });
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).code, 'unknown_proposal');
+  }
+  assert.equal(read((m) => m.get('acme-corp.f2').record.text), 'Cut report time');
+  const own = await (await post('/propose', { changes: [{ op: 'delete_fact', id: 'acme-corp.f2' }] })).json();
+  assert.equal((await post('/commit', { proposal_id: own.id })).status, 200);
+  assert.equal((await post('/commit', { proposal_id: own.id })).status, 403, 'a used proposal is no longer issued');
+});
+
+test('reads never write: an outdated schema is reported and never migrated', async (context) => {
+  const { call, inventory, path } = await fixture(context);
+  const { DatabaseSync } = await import('node:sqlite');
+  assert.equal((await inventory()).status, 200);
+  assert.equal((await call('/entry?id=acme-corp')).status, 200);
+  const db = new DatabaseSync(path);
+  db.exec('PRAGMA journal_mode = DELETE');
+  db.exec('PRAGMA user_version = 0');
+  db.close();
+  const outdated = await call('/entry?id=acme-corp');
+  assert.equal(outdated.status, 409);
+  assert.equal((await outdated.json()).code, 'schema_outdated');
+  assert.equal((await inventory()).status, 409);
+  assert.equal(readdirSync(join(path, '..')).some((name) => name.includes('.bak-')), false, 'no migration backup was made');
+});
+
+test('source files contain no raw control bytes (git must not treat them as binary)', () => {
+  for (const file of ['server/memory-library.js', 'server/inventory-library.js', 'src/memory-editor.js', 'src/inventory-graph.js', 'src/link-types.js', 'tests/memory.test.js', 'tests/memory.spec.js']) {
+    const bytes = readFileSync(new URL(`../${file}`, import.meta.url));
+    assert.equal([...bytes].some((byte) => byte < 32 && ![9, 10, 13].includes(byte)), false, file);
+  }
 });
