@@ -4,3 +4,24 @@
   date: "2022-12"
   criteria: On-time delivery rate.
   description: Recognised the dispatch team for on-time delivery.
+
+# Fact-level sources and links use the facts: form (what the exporter writes).
+- id: award-example-quality
+  title: Quality Mention
+  organization: Example Logistics Ltd
+  date: "2023-06"
+  facts:
+    - id: award-example-quality.f1
+      kind: description
+      text: Mentioned for route quality checks.
+      sources:
+        - kind: self_report
+          supports: The mention was described by Dana.
+      typed_links:
+        - type: related
+          to: project-example-router
+    - id: award-example-quality.f2
+      kind: other
+      text: Presented at a team meeting.
+      personal: true
+      visibility: private

@@ -18,8 +18,17 @@ const OUTCOME_TEXT_KEYS = [
   'label',
 ];
 const LINK_TYPES = ['done_during', 'part_of', 'demonstrates', 'follow_up_of', 'related'];
-const SOURCE_KEYS = ['kind', 'supports', 'reference', 'shareable'];
-const FACT_ITEM_KEYS = ['kind', 'text', 'personal', 'visibility', 'metric'];
+const SOURCE_KEYS = ['id', 'kind', 'supports', 'reference', 'shareable'];
+const FACT_ITEM_KEYS = [
+  'id',
+  'kind',
+  'text',
+  'personal',
+  'visibility',
+  'metric',
+  'sources',
+  'typed_links',
+];
 
 const isMap = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isScalar = (v) => v === null || ['string', 'number', 'boolean'].includes(typeof v);
@@ -84,6 +93,11 @@ export function countExpected(files) {
           if (FACT_FIELDS[key]) out.facts += factItemCount(raw[key]);
         }
         out.facts += listLength(raw.facts);
+        for (const f of Array.isArray(raw.facts) ? raw.facts : []) {
+          if (!isMap(f)) continue;
+          out.links += listLength(f.typed_links);
+          out.sources += listLength(f.sources);
+        }
       }
       out.links += listLength(raw.related_ids) + listLength(raw.evidence_ids);
       out.links += listLength(raw.typed_links);
@@ -179,7 +193,7 @@ class Mapper {
     }
   }
 
-  sources(file, ownerId, list) {
+  sources(file, ownerId, list, ownerKey = 'entry_id') {
     if (list === undefined || list === null) return;
     if (!Array.isArray(list)) {
       this.skip(file, ownerId, 'sources', 'expected a list');
@@ -199,7 +213,8 @@ class Mapper {
       this.sourceOps.push({
         op: 'upsert_source',
         source: clean({
-          entry_id: ownerId,
+          id: item.id,
+          [ownerKey]: ownerId,
           kind: item.kind,
           supports: item.supports,
           reference: item.reference,
@@ -305,6 +320,7 @@ class Mapper {
       this.factOps.push({
         op: 'upsert_fact',
         fact: clean({
+          id: item.id,
           entry_id: entryId,
           kind: item.kind,
           text: item.text,
@@ -313,6 +329,14 @@ class Mapper {
           metric: item.metric,
         }),
       });
+      if (item.sources !== undefined || item.typed_links !== undefined) {
+        if (typeof item.id === 'string') {
+          this.links(file, item.id, { typed_links: item.typed_links }, { demonstrates: false });
+          this.sources(file, item.id, item.sources, 'fact_id');
+        } else {
+          this.skip(file, entryId, 'facts', 'sources and links on a fact need the fact id');
+        }
+      }
     }
   }
 

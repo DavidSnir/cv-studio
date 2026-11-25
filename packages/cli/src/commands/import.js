@@ -8,7 +8,7 @@ import { countStored, readAll } from '../store.js';
 
 const ACTOR = 'cvs-import';
 
-const help = `Usage: cvs memory import <dir> [--commit] [--replace] [--db <path>]
+const help = `Usage: cvs memory import <dir> [--commit] [--replace] [--allow-unmapped] [--db <path>]
 
 Reads a YAML inventory (the format of agent/docs/data-model.md) from <dir> and maps it into
 memory. The YAML files are only read, never changed.
@@ -18,8 +18,12 @@ and the proposal is discarded. The report has the counts expected from the YAML 
 counts mapped (entries per category, facts, links, sources, skills, preferences), every item
 that could not be mapped, and all validation errors and warnings.
 
-  --commit     Commit the proposal (actor "${ACTOR}"). Only done when the counts match and there
-               are no errors; otherwise nothing is written and the exit code is 1.
+  --commit     Commit the proposal (actor "${ACTOR}"). Only done when the counts match, there
+               are no errors and nothing is listed under "Not mapped"; otherwise nothing is
+               written and the exit code is 1.
+  --allow-unmapped
+               Import although some YAML items could not be mapped. They are NOT stored in
+               memory (the YAML itself stays untouched), so read the "Not mapped" list first.
   --replace    Import into a database that already has entries: the existing entries, skills
                and preferences are deleted in the same proposal, then the YAML is imported.
                Without it the command refuses to touch a database that has entries, because
@@ -87,6 +91,7 @@ export const importCommand = {
     options: {
       commit: { type: 'boolean' },
       replace: { type: 'boolean' },
+      'allow-unmapped': { type: 'boolean' },
       db: { type: 'string' },
     },
     positionals: { min: 1, max: 1 },
@@ -126,7 +131,7 @@ export const importCommand = {
       io.out(`\n${countReport(mapping.expected, mapping.mapped)}\n`);
 
       if (mapping.unmapped.length) {
-        io.out(`\nNot mapped (${mapping.unmapped.length}):\n`);
+        io.out(`\nNot mapped (${mapping.unmapped.length}), not stored in memory:\n`);
         for (const u of mapping.unmapped) {
           io.out(`  ${u.file} ${u.id ?? '(no id)'} ${u.field}: ${u.reason}\n`);
         }
@@ -157,7 +162,8 @@ export const importCommand = {
         for (const w of warnings) io.out(`${fmtIssue(w)}\n`);
       }
 
-      const blocked = errors.length > 0 || !matches;
+      const unmappedBlocks = mapping.unmapped.length > 0 && !values['allow-unmapped'];
+      const blocked = errors.length > 0 || !matches || unmappedBlocks;
       if (!blocked && values.commit) {
         const { changeIds } = memory.commit(proposal.id, { actor: ACTOR });
         const stored = countStored(readAll(memory));
@@ -172,7 +178,11 @@ export const importCommand = {
       }
       if (proposal) memory.discard(proposal.id, { actor: ACTOR });
       if (blocked) {
-        const why = errors.length ? `${errors.length} errors` : 'the counts differ';
+        const why = errors.length
+          ? `${errors.length} errors`
+          : !matches
+            ? 'the counts differ'
+            : `${mapping.unmapped.length} items are not mapped and would be lost from memory (use --allow-unmapped to import anyway)`;
         io.out(`\nNot ready: ${why}.${values.commit ? ' Nothing was committed.' : ''}\n`);
         return 1;
       }

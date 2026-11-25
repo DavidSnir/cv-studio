@@ -24,19 +24,14 @@ const SINGLE_FIELDS = new Set([
   'description',
 ]);
 const NON_CATEGORY_FILES = new Set(['profile', 'skills', 'preferences']);
-const isFactId = (id) => /\.f\d+$/.test(id);
 const clean = (o) =>
   Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null));
 
-function linkFields(owner, links, { evidenceKey }, warnings) {
+function linkFields(links, { evidenceKey }) {
   const out = {};
   const push = (key, value) => (out[key] ??= []).push(value);
   for (const l of links) {
-    if (isFactId(l.to_id) || isFactId(l.from_id)) {
-      warnings.push(
-        `Link ${l.from_id} -${l.type}-> ${l.to_id} involves a fact and is not mirrored.`,
-      );
-    } else if (l.type === 'related') push('related_ids', l.to_id);
+    if (l.type === 'related') push('related_ids', l.to_id);
     else if (l.type === 'demonstrates' && evidenceKey) push('evidence_ids', l.to_id);
     else push('typed_links', { type: l.type, to: l.to_id });
   }
@@ -56,13 +51,20 @@ function metricToYaml(f) {
   });
 }
 
-// Plain fields when every fact fits them (and each kind is contiguous); otherwise a `facts` list.
-function factFields(entry, warnings) {
-  for (const f of entry.facts) {
-    if (f.visibility !== 'public' || f.personal != null) return explicitFacts(entry, warnings);
-    if (f.kind === 'other' || (f.metric && f.kind !== 'outcome'))
-      return explicitFacts(entry, warnings);
-  }
+// Plain fields when every fact fits them (each kind in one run, ids numbered f1..fN, nothing
+// attached to a fact); otherwise a `facts` list that carries ids, sources and links.
+function factFields(entry) {
+  const plain = entry.facts.every(
+    (f, i) =>
+      f.id === `${entry.id}.f${i + 1}` &&
+      f.visibility === 'public' &&
+      f.personal == null &&
+      f.kind !== 'other' &&
+      !(f.metric && f.kind !== 'outcome') &&
+      f.sources.length === 0 &&
+      f.links.length === 0,
+  );
+  if (!plain) return explicitFacts(entry);
   // Consecutive facts of one kind form a run. A kind may have one run, except that a second
   // run of "context" is written as team_context (the importer maps both to context).
   const runs = [];
@@ -76,7 +78,7 @@ function factFields(entry, warnings) {
   for (const run of runs) {
     let key = KIND_FIELD[run.kind];
     if (used.has(key) && run.kind === 'context') key = 'team_context';
-    if (used.has(key)) return explicitFacts(entry, warnings);
+    if (used.has(key)) return explicitFacts(entry);
     used.add(key);
     const items = run.facts.map((f) => (f.metric ? metricToYaml(f) : f.text));
     out[key] = SINGLE_FIELDS.has(key) && items.length === 1 ? items[0] : items;
@@ -88,36 +90,36 @@ function explicitFacts(entry) {
   return {
     facts: entry.facts.map((f) =>
       clean({
+        id: f.id,
         kind: f.kind,
         text: f.text,
         personal: f.personal ?? undefined,
         visibility: f.visibility === 'private' ? 'private' : undefined,
         metric: f.metric ?? undefined,
+        typed_links: f.links.length
+          ? f.links.map((l) => ({ type: l.type, to: l.to_id }))
+          : undefined,
+        ...sourceList(f.id, f.sources),
       }),
     ),
   };
 }
 
-function sourceList(entry, warnings) {
-  const own = [];
-  for (const s of entry.sources) {
-    if (s.fact_id) {
-      warnings.push(`Source ${s.id} belongs to fact ${s.fact_id} and is not mirrored.`);
-      continue;
-    }
-    own.push(
-      clean({
-        kind: s.kind,
-        supports: s.supports,
-        reference: s.reference,
-        shareable: s.shareable ? true : undefined,
-      }),
-    );
-  }
-  return own.length ? { sources: own } : {};
+// An ID is written only when it differs from the one the importer would assign.
+function sourceList(owner, sources) {
+  const list = sources.map((s, i) =>
+    clean({
+      id: s.id === `${owner}.s${i + 1}` ? undefined : s.id,
+      kind: s.kind,
+      supports: s.supports,
+      reference: s.reference,
+      shareable: s.shareable ? true : undefined,
+    }),
+  );
+  return list.length ? { sources: list } : {};
 }
 
-function entryDoc(e, fileName, warnings) {
+function entryDoc(e, fileName) {
   const profile = e.category === 'profile';
   const doc = {};
   if (!profile) doc.id = e.id;
@@ -139,17 +141,13 @@ function entryDoc(e, fileName, warnings) {
     else doc[k] = v;
   }
   if (Object.keys(nested).length) doc.extra = nested;
-  Object.assign(doc, factFields(e, warnings));
-  Object.assign(
-    doc,
-    linkFields(e.id, e.links, { evidenceKey: e.category === 'language' }, warnings),
-  );
-  linkFields(e.id, e.factLinks ?? [], { evidenceKey: false }, warnings); // only warns
-  Object.assign(doc, sourceList(e, warnings));
+  Object.assign(doc, factFields(e));
+  Object.assign(doc, linkFields(e.links, { evidenceKey: e.category === 'language' }));
+  Object.assign(doc, sourceList(e.id, e.sources));
   return doc;
 }
 
-function skillDoc(s, warnings) {
+function skillDoc(s) {
   return {
     id: s.id,
     name: s.name,
@@ -160,7 +158,7 @@ function skillDoc(s, warnings) {
       description: s.description,
       visibility: s.visibility === 'private' ? 'private' : undefined,
     }),
-    ...linkFields(s.id, s.links, { evidenceKey: true }, warnings),
+    ...linkFields(s.links, { evidenceKey: true }),
   };
 }
 
@@ -177,15 +175,14 @@ export function buildExport(all) {
   }
   for (const [category, entries] of [...byCategory].sort(([a], [b]) => a.localeCompare(b))) {
     if (category === 'profile') {
-      files['profile.yaml'] = render(entryDoc(entries[0], 'profile', warnings));
+      files['profile.yaml'] = render(entryDoc(entries[0], 'profile'));
       continue;
     }
     let name = fileNameFor(category) ?? `entries-${category}`;
     if (NON_CATEGORY_FILES.has(name)) name = `entries-${category}`;
-    files[`${name}.yaml`] = render(entries.map((e) => entryDoc(e, name, warnings)));
+    files[`${name}.yaml`] = render(entries.map((e) => entryDoc(e, name)));
   }
-  if (all.skills.length)
-    files['skills.yaml'] = render(all.skills.map((s) => skillDoc(s, warnings)));
+  if (all.skills.length) files['skills.yaml'] = render(all.skills.map((s) => skillDoc(s)));
   if (all.preferences.length) {
     files['preferences.yaml'] = render(
       all.preferences.map((p) => ({

@@ -1,59 +1,48 @@
-// Reads the whole memory through the public @cv-studio/core/memory API only.
-//
-// The API has no "list everything" call, so ids come from `history()`: every record that exists
-// was written by a commit, so its ID is the target of some change. Each ID is then read with
-// `get()`. Ask the lead for a real list method if this ever becomes a bottleneck.
+// Reads the whole memory through memory.list() (public API only) and groups it per entry.
 
-const ALL = Number.MAX_SAFE_INTEGER;
-
-const byNumberedId = (a, b) => {
-  const [, pa, na] = /^(.*?)(\d+)$/.exec(a.id) ?? [null, a.id, 0];
-  const [, pb, nb] = /^(.*?)(\d+)$/.exec(b.id) ?? [null, b.id, 0];
-  return pa.localeCompare(pb) || Number(na) - Number(nb);
-};
+const numbered = (id) => Number(/(\d+)$/.exec(id)?.[1] ?? 0);
+const byNumber = (a, b) => numbered(a.id) - numbered(b.id);
 
 export function readAll(memory) {
-  const ids = [...new Set(memory.history({ limit: ALL }).map((c) => c.target_id))].sort();
-  const entries = [];
-  const skills = [];
-  const preferences = [];
-  const links = [];
-  const addLinks = (rec) => {
-    for (const l of rec.links.out) links.push(l);
+  const all = memory.list({ includePrivate: true });
+  const entries = all.entries.map((e) => {
+    const facts = all.facts
+      .filter((f) => f.entry_id === e.id)
+      .sort((a, b) => a.position - b.position);
+    return {
+      ...e,
+      facts: facts.map((f) => ({
+        ...f,
+        sources: all.sources.filter((s) => s.fact_id === f.id).sort(byNumber),
+        links: all.links.filter((l) => l.from_id === f.id),
+      })),
+      sources: all.sources.filter((s) => s.entry_id === e.id && !s.fact_id).sort(byNumber),
+      links: all.links.filter((l) => l.from_id === e.id),
+    };
+  });
+  const skills = all.skills.map((s) => ({
+    ...s,
+    links: all.links.filter((l) => l.from_id === s.id),
+  }));
+  return {
+    entries,
+    skills,
+    preferences: all.preferences,
+    links: all.links,
+    sourceCount: all.sources.length,
+    factCount: all.facts.length,
   };
-  for (const id of ids) {
-    const rec = memory.get(id);
-    if (!rec) continue;
-    if (rec.type === 'entry') {
-      const facts = [...rec.facts].sort((a, b) => a.position - b.position);
-      const sources = [...rec.sources].sort(byNumberedId);
-      const factLinks = facts.flatMap((f) => memory.get(f.id).links.out);
-      entries.push({ ...rec.record, facts, sources, links: rec.links.out, factLinks });
-      addLinks(rec);
-      links.push(...factLinks);
-    } else if (rec.type === 'skill') {
-      skills.push({ ...rec.record, links: rec.links.out });
-      addLinks(rec);
-    } else if (rec.type === 'preference') preferences.push(rec.record);
-  }
-  return { entries, skills, preferences, links };
 }
 
 export function countStored(all) {
-  const out = {
-    entries: {},
-    facts: 0,
+  const entries = {};
+  for (const e of all.entries) entries[e.category] = (entries[e.category] ?? 0) + 1;
+  return {
+    entries,
+    facts: all.factCount,
     links: all.links.length,
-    sources: 0,
-    skills: 0,
-    preferences: 0,
+    sources: all.sourceCount,
+    skills: all.skills.length,
+    preferences: all.preferences.length,
   };
-  for (const e of all.entries) {
-    out.entries[e.category] = (out.entries[e.category] ?? 0) + 1;
-    out.facts += e.facts.length;
-    out.sources += e.sources.length;
-  }
-  out.skills = all.skills.length;
-  out.preferences = all.preferences.length;
-  return out;
 }

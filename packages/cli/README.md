@@ -5,7 +5,7 @@ never opens the database file or touches its tables. Design background: `docs/ad
 and `docs/improvement-plan.md` §3.1.
 
 ```text
-cvs memory import <dir> [--commit] [--replace] [--db <path>]
+cvs memory import <dir> [--commit] [--replace] [--allow-unmapped] [--db <path>]
 cvs memory export [--out <dir>] [--db <path>]
 cvs memory snapshot [--public] [--db <path>]
 cvs memory history [--id <id>] [--limit <n>] [--db <path>]
@@ -22,17 +22,20 @@ YAML is only read.
 
 **The default is a dry run.** The mapping is proposed against the database, a report is printed,
 and the proposal is discarded. A dry run against a database file that does not exist yet uses a
-temporary in-memory database and creates nothing. The report has:
+temporary in-memory database and creates nothing. Against an existing database the proposal is
+stored and then discarded, which leaves one discarded proposal row (no change to memory). The
+report has:
 
 - the counts expected from the YAML next to the counts mapped (entries per category, facts,
   links, sources, skills, preferences). `<-- differs` marks a mismatch;
 - every item that could not be mapped (file, entry ID, field, reason);
 - all validation errors and warnings from `core/memory`.
 
-**`--commit`** commits the proposal as actor `cvs-import`, but only when the counts match and
-there are no errors. Otherwise nothing is written and the exit code is 1. Items listed under
-"Not mapped" that are not counted (for example a field nested too deeply to store) do not block
-the commit: read that list before committing.
+**`--commit`** commits the proposal as actor `cvs-import`, but only when the counts match, there
+are no errors and nothing is listed under "Not mapped". Otherwise nothing is written and the
+exit code is 1 (a dry run exits 1 in the same cases). Unmapped items would be silently missing
+from memory. **`--allow-unmapped`** imports anyway; the report still lists them as "not stored
+in memory".
 
 **`--replace`** is required to import into a database that already has entries, skills or
 preferences. Without it the command refuses (exit 1), because importing a second time would
@@ -67,8 +70,9 @@ on entries that are not skills or languages, extra fields on skills (they have n
 sources on skills, values nested more than two levels, unknown source or preference fields.
 
 Two extensions exist so that the exporter can write what plain fields cannot: `typed_links:
-[{type, to}]` for link types other than `related` and `demonstrates`, and `facts: [{kind, text,
-personal, visibility, metric}]`. An entry may also carry `category:` to override the file name
+[{type, to}]` for link types other than `related` and `demonstrates`, and `facts: [{id, kind,
+text, personal, visibility, metric, sources, typed_links}]`, which keeps fact IDs and carries a
+fact's own sources and links (sources may carry an `id` too). An entry may also carry `category:` to override the file name
 and `extra:` to hold fields whose names the importer reads itself.
 
 ## `memory export`
@@ -81,22 +85,15 @@ files in the folder are left alone.
 
 The mirror contains private entries. Keep it inside the git-ignored data folder.
 
-Round trip: importing an export into an empty database gives the same snapshot. Known limits:
-links and sources that belong to a fact (not to an entry) are not mirrored (the export prints a
-warning; `memory.md` still has them), and fact and source numbers are renumbered when facts were
-deleted, because IDs are not reused.
+Round trip: importing an export into an empty database gives the same snapshot, including
+fact-level sources and links and the IDs of facts and sources after deletions (entries with such
+facts are written in the `facts:` form).
 
 ## `memory snapshot` and `memory history`
 
 `snapshot` prints the whole memory as Markdown (private items included; `--public` leaves them
 out). `history` prints one line per change (number, time, actor, operation, target, note). It
 never prints record contents, because history keeps private content.
-
-## How memory is listed
-
-`core/memory` has no "list all" method, so the CLI finds record IDs from `history()` (every
-record was written by a commit) and reads each with `get()`. This is in `src/store.js`; switch
-to a list method there if the API gains one.
 
 ## Development
 

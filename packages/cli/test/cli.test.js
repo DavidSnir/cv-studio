@@ -17,7 +17,7 @@ function hashDir(dir) {
 test('dry run prints the report and writes nothing', async (t) => {
   const data = path.join(tempDir(t), 'data');
   const before = hashDir(FIXTURE);
-  const r = await cvs(data, 'memory', 'import', FIXTURE);
+  const r = await cvs(data, 'memory', 'import', FIXTURE, '--allow-unmapped');
   assert.equal(r.code, 0, r.err + r.out);
   assert.match(r.out, /Dry run/);
   assert.match(r.out, /Dry run only: nothing was written/);
@@ -28,7 +28,7 @@ test('dry run prints the report and writes nothing', async (t) => {
 test('dry run against an existing empty database leaves it empty', async (t) => {
   const data = tempDir(t);
   openMemory({ path: dbIn(data) }).close();
-  const r = await cvs(data, 'memory', 'import', FIXTURE);
+  const r = await cvs(data, 'memory', 'import', FIXTURE, '--allow-unmapped');
   assert.equal(r.code, 0, r.err + r.out);
   const memory = openMemory({ path: dbIn(data) });
   try {
@@ -41,7 +41,7 @@ test('dry run against an existing empty database leaves it empty', async (t) => 
 });
 
 test('the count report lists expected and mapped counts, unmapped items and warnings', async (t) => {
-  const r = await cvs(tempDir(t), 'memory', 'import', FIXTURE);
+  const r = await cvs(tempDir(t), 'memory', 'import', FIXTURE, '--allow-unmapped');
   assert.equal(r.code, 0, r.err + r.out);
   for (const category of [
     'award',
@@ -56,21 +56,21 @@ test('the count report lists expected and mapped counts, unmapped items and warn
     assert.match(r.out, new RegExp(`entries \\(${category}\\):\\s+\\d+ / \\d+`));
   }
   assert.doesNotMatch(r.out, /differs/);
-  assert.match(r.out, /facts:\s+26 \/ 26/);
-  assert.match(r.out, /links:\s+8 \/ 8/);
-  assert.match(r.out, /sources:\s+3 \/ 3/);
+  assert.match(r.out, /facts:\s+28 \/ 28/);
+  assert.match(r.out, /links:\s+9 \/ 9/);
+  assert.match(r.out, /sources:\s+4 \/ 4/);
   assert.match(r.out, /skills:\s+3 \/ 3/);
   assert.match(r.out, /preferences:\s+0 \/ 0/);
   assert.match(
     r.out,
-    /Not mapped \(1\):\n\s+projects\.yaml project-example-router unmappable_blob/,
+    /Not mapped \(1\), not stored in memory:\n\s+projects\.yaml project-example-router unmappable_blob/,
   );
   assert.match(r.out, /Warnings \(\d+\):/);
 });
 
 test('--commit imports with actor cvs-import and keeps private items out of the public snapshot', async (t) => {
   const data = tempDir(t);
-  const r = await cvs(data, 'memory', 'import', FIXTURE, '--commit');
+  const r = await cvs(data, 'memory', 'import', FIXTURE, '--commit', '--allow-unmapped');
   assert.equal(r.code, 0, r.err + r.out);
   assert.match(r.out, /Committed \d+ changes as cvs-import/);
 
@@ -96,10 +96,13 @@ test('--commit imports with actor cvs-import and keeps private items out of the 
 
 test('refuses a database that already has entries unless --replace', async (t) => {
   const data = tempDir(t);
-  assert.equal((await cvs(data, 'memory', 'import', FIXTURE, '--commit')).code, 0);
+  assert.equal(
+    (await cvs(data, 'memory', 'import', FIXTURE, '--commit', '--allow-unmapped')).code,
+    0,
+  );
   const before = await snapshotOf(data);
 
-  for (const flags of [[], ['--commit']]) {
+  for (const flags of [['--allow-unmapped'], ['--commit', '--allow-unmapped']]) {
     const again = await cvs(data, 'memory', 'import', FIXTURE, ...flags);
     assert.equal(again.code, 1);
     assert.match(again.err, /already has entries/);
@@ -107,9 +110,31 @@ test('refuses a database that already has entries unless --replace', async (t) =
   }
   assert.equal(await snapshotOf(data), before, 'refusal changes nothing');
 
-  const replaced = await cvs(data, 'memory', 'import', FIXTURE, '--commit', '--replace');
+  const replaced = await cvs(
+    data,
+    'memory',
+    'import',
+    FIXTURE,
+    '--commit',
+    '--allow-unmapped',
+    '--replace',
+  );
   assert.equal(replaced.code, 0, replaced.err + replaced.out);
   assert.match(await snapshotOf(data), /Route Planner/);
+});
+
+test('unmapped fields block --commit unless --allow-unmapped', async (t) => {
+  const data = tempDir(t);
+  for (const flags of [[], ['--commit']]) {
+    const r = await cvs(data, 'memory', 'import', FIXTURE, ...flags);
+    assert.equal(r.code, 1, flags.join(' '));
+    assert.match(r.out, /Not mapped \(1\)/);
+    assert.match(r.out, /--allow-unmapped/);
+  }
+  assert.equal((await cvs(data, 'memory', 'history')).out, 'No changes.\n', 'nothing was written');
+  assert.match((await cvs(data, 'memory', 'import', '--help')).out, /--allow-unmapped/);
+  const ok = await cvs(data, 'memory', 'import', FIXTURE, '--commit', '--allow-unmapped');
+  assert.equal(ok.code, 0, ok.err + ok.out);
 });
 
 test('--commit is blocked when counts differ, and nothing is written', async (t) => {
@@ -121,7 +146,7 @@ test('--commit is blocked when counts differ, and nothing is written', async (t)
   const data = tempDir(t);
   const dry = await cvs(data, 'memory', 'import', dir);
   assert.equal(dry.code, 1);
-  assert.match(dry.out, /sources:\s+4 \/ 3\s+<-- differs/);
+  assert.match(dry.out, /sources:\s+5 \/ 4\s+<-- differs/);
   const r = await cvs(data, 'memory', 'import', dir, '--commit');
   assert.equal(r.code, 1);
   assert.match(r.out, /Nothing was committed/);
