@@ -27,6 +27,7 @@ export const FACT_FIELDS = {
   context: 'context',
   team_context: 'context',
   personal_role: 'role',
+  role_progression: 'role',
   methods: 'method',
   coursework: 'coursework',
   activities: 'activity',

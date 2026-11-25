@@ -321,8 +321,10 @@ test('unmappable items are reported and excluded from the expected counts', () =
     ]),
   ]);
   const fields = r.unmapped.map((u) => `${u.id}:${u.field}`).sort();
-  assert.deepEqual(fields, ['p-one:contributions', 'p-one:deep', 's-one:sources', 's-one:usage']);
+  assert.deepEqual(fields, ['p-one:deep', 's-one:sources', 's-one:usage']);
   assert.deepEqual(r.expected, r.mapped);
+  // A mapping in a fact list is kept as rendered text, not dropped.
+  assert.ok(r.ops.some((o) => o.op === 'upsert_fact' && o.fact.text === 'Oops: 1.'));
 });
 
 test('structure problems are errors', () => {

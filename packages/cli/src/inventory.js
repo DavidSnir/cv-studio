@@ -84,6 +84,38 @@ const shortVal = (v) =>
     : typeof v === 'string' && v !== '' && !CONTROL_RE.test(v)
       ? v
       : undefined;
+// Deterministic, lossless text for a structured fact item: every field in order, keys as labels.
+// {process: 'Reports', previous_time: '2 hours'} -> 'Process: Reports. Previous time: 2 hours.'
+const label = (k) => {
+  const words = String(k).replace(/[_-]+/g, ' ').trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+function renderValue(v) {
+  if (v === null || v === undefined) return 'none';
+  if (typeof v === 'boolean') return v ? 'yes' : 'no';
+  if (typeof v === 'string') return v.trim().replace(/\s+/g, ' ').replace(/\.$/, '');
+  if (typeof v === 'number') return String(v);
+  if (Array.isArray(v)) {
+    return v
+      .filter((x) => !blank(x))
+      .map((x) => (isMap(x) ? `(${renderInline(x)})` : renderValue(x)))
+      .join('; ');
+  }
+  if (isMap(v)) return renderInline(v);
+  return String(v);
+}
+const renderInline = (m) =>
+  Object.entries(m)
+    .filter(([, v]) => !blank(v))
+    .map(([k, v]) => `${label(k)}: ${renderValue(v)}`)
+    .join(', ');
+export function renderMapping(m) {
+  const parts = Object.entries(m)
+    .filter(([, v]) => !blank(v))
+    .map(([k, v]) => `${label(k)}: ${renderValue(v)}.`);
+  return parts.join(' ');
+}
+
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 
 // A `category:` key is honoured only in files the exporter generated; elsewhere it is plain data.
@@ -324,8 +356,13 @@ class Mapper {
       text = parts.filter(Boolean).join(' ');
     }
     if (!text) {
-      this.skip(file, id, field, 'outcome mapping has no text and no metric fields', ['facts']);
-      return null;
+      // No text and no metric fields: keep every field as readable text, so nothing is lost.
+      const rendered = renderMapping(m);
+      if (!rendered) {
+        this.skip(file, id, field, 'outcome mapping is empty', ['facts']);
+        return null;
+      }
+      return { text: rendered, estimate: [m.estimate, m.estimated, m.approximate].includes(true) };
     }
     // Only an explicit true marks an estimate; the wording of the text is never used.
     const estimate = [m.estimate, m.estimated, m.approximate].includes(true);
@@ -381,7 +418,13 @@ class Mapper {
           if (blank(item)) continue;
           if (isMap(item)) {
             if (kind !== 'outcome') {
-              this.skip(file, entryId, key, 'a mapping is only understood in outcomes', ['facts']);
+              // Structured items (role_progression, team_context, ...) keep every field as text.
+              const text = renderMapping(item);
+              if (!text) {
+                this.skip(file, entryId, key, 'mapping is empty', ['facts']);
+                continue;
+              }
+              this.factOp(file, entryId, { entry_id: entryId, kind, text, personal }, false);
               continue;
             }
             const s = this.structuredOutcome(file, entryId, key, item);

@@ -13,6 +13,7 @@ export const dataFolders = [
   'cv-preview/.local',
   'telegram/.local',
   'job-hub/data',
+  'data', // memory.sqlite3 (CV_STUDIO_DATA elsewhere is not covered; back that folder up yourself)
 ];
 
 const databaseFile = /\.(sqlite3?|db)$/i;

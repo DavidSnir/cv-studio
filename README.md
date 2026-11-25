@@ -206,7 +206,7 @@ to start the bot at logon.
 Your career data stays on your machine and is git-ignored, so a fresh clone contains none of it:
 
 - `agent/inventory/`, `agent/resumes/`, `agent/exports/`
-- `cv-preview/.local/`, `telegram/.local/` (profiles, state, attempt records), `job-hub/data/` (SQLite)
+- `cv-preview/.local/`, `telegram/.local/` (profiles, state, attempt records), `job-hub/data/` (SQLite), `data/` (career memory, `memory.sqlite3`)
 - `.env` files
 
 Back it up with `make backup`. It copies the folders above (those that exist) into `<destination>/<YYYY-MM-DD-HHMMSS>/` with the same relative paths, and prints the files copied per folder. The destination is `make backup DEST=<folder>`, else `CV_STUDIO_BACKUP_DIR`, else `~/cv-studio-backups` (`%USERPROFILE%\cv-studio-backups` on Windows). It refuses a destination inside the repository and never overwrites an existing backup. SQLite files are copied with `VACUUM INTO`, which gives one consistent file (no `-wal`/`-shm` leftovers) even while the bot is running. This needs `node:sqlite`, which Node below 22.13 only has behind `--experimental-sqlite` (`make backup` passes it). If a database is locked the backup reports an error and exits non-zero instead of copying a partial file; without `node:sqlite` it copies the database with its `-wal`/`-shm` files and warns, so run `make off` first. `.env` files hold secrets and are not copied; keep them in a password manager.
