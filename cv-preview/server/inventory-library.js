@@ -74,7 +74,8 @@ export function buildInventoryGraph(files) {
   return { nodes: uniqueNodes, edges, issues };
 }
 
-export function createInventoryLibrary(rootDirectory) {
+// memoryGraph() returns the graph from career memory, or null when memory is not imported yet.
+export function createInventoryLibrary(rootDirectory, { memoryGraph } = {}) {
   return async (request, response, next) => {
     const url = new URL(request.url, 'http://localhost');
     if (url.pathname !== '/__cv-preview/inventory') return next();
@@ -95,6 +96,8 @@ export function createInventoryLibrary(rootDirectory) {
         throw fail(403, 'Open inventory from the local CV Preview app.');
       }
       if (url.search) throw fail(400, 'The inventory endpoint does not accept paths or options.');
+      const fromMemory = memoryGraph?.(request);
+      if (fromMemory) return send(200, fromMemory);
       // A new checkout has no personal inventory yet: show an empty graph, not an error.
       const root = await realpath(rootDirectory).catch((error) => { if (error.code === 'ENOENT') return null; throw error; });
       if (!root) return send(200, { nodes: [], edges: [], issues: [] });
@@ -138,10 +141,10 @@ export function createInventoryLibrary(rootDirectory) {
   };
 }
 
-export function inventoryLibraryPlugin(rootDirectory) {
+export function inventoryLibraryPlugin(rootDirectory, options) {
   return {
     name: 'local-inventory-library',
-    configureServer(server) { server.middlewares.use(createInventoryLibrary(rootDirectory)); },
-    configurePreviewServer(server) { server.middlewares.use(createInventoryLibrary(rootDirectory)); },
+    configureServer(server) { server.middlewares.use(createInventoryLibrary(rootDirectory, options)); },
+    configurePreviewServer(server) { server.middlewares.use(createInventoryLibrary(rootDirectory, options)); },
   };
 }

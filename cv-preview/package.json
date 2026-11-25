@@ -11,7 +11,7 @@
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
     "pdf": "node bin/cv-to-pdf.js",
-    "test:node": "node --test tests/server.test.js tests/inventory.test.js tests/cli.test.js tests/job-search.test.js tests/job-application.test.js",
+    "test:node": "node --test tests/server.test.js tests/inventory.test.js tests/cli.test.js tests/job-search.test.js tests/job-application.test.js tests/memory.test.js",
     "test:e2e": "playwright test",
     "test": "npm run test:node && npm run test:e2e",
     "lint": "eslint . && npm run lint:scripts",
@@ -20,7 +20,7 @@
     "format:check": "prettier --ignore-path ../.prettierignore --check ."
   },
   "engines": {
-    "node": ">=22.13.0"
+    "node": ">=22.14.0"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.1",
@@ -28,6 +28,7 @@
     "@codemirror/language": "^6.13.1",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.43.15",
+    "@cv-studio/core": "file:../packages/core",
     "@lezer/highlight": "^1.2.5",
     "d3-force": "^3.0.0",
     "dompurify": "^3.4.17",

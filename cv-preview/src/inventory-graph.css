@@ -26,8 +26,13 @@ body[data-workspace="inventory"] .app-footer { display: none; }
 .inventory-node-id { fill: #697570; font: 9px Consolas, monospace; }
 .inventory-private-label { fill: #946027; font: 8px system-ui, sans-serif; }
 .inventory-edge { fill: none; stroke: #8a938b; stroke-width: .8; opacity: .5; pointer-events: none; }
-.inventory-edge.related_ids { stroke-dasharray: 6 5; }
-.inventory-edge.evidence_ids { stroke: #47736f; stroke-width: 1; }
+.inventory-edge.related_ids, .legend-line.related_ids, .inventory-edge.related, .legend-line.related { stroke-dasharray: 6 5; }
+.inventory-edge.evidence_ids, .legend-line.evidence_ids, .inventory-edge.demonstrates, .legend-line.demonstrates { stroke: #47736f; stroke-width: 1.2; }
+.inventory-edge.done_during, .legend-line.done_during { stroke: #946027; stroke-width: 1.4; stroke-dasharray: 2 4; }
+.inventory-edge.part_of, .legend-line.part_of { stroke: #526b9a; stroke-width: 1.2; stroke-dasharray: 10 3 2 3; }
+.inventory-edge.follow_up_of, .legend-line.follow_up_of { stroke: #865f86; stroke-width: 1.2; stroke-dasharray: 12 4; }
+.legend-line { fill: none; stroke: #8a938b; stroke-width: 1.2; }
+.legend-item { display: inline-flex; align-items: center; gap: 6px; color: #344a41; }
 .inventory-edge.is-dimmed, .inventory-node.is-dimmed { opacity: .18; }
 .inventory-empty { fill: #697570; font: 16px Georgia, serif; }
 .inventory-details { border-left: 1px solid var(--border); padding: 24px; overflow-y: auto; overflow-wrap: anywhere; font-size: 12px; line-height: 1.7; }
@@ -45,7 +50,6 @@ body[data-workspace="inventory"] .app-footer { display: none; }
 .inventory-categories span { display: flex; align-items: center; gap: 6px; text-transform: capitalize; }
 .inventory-categories i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
 .inventory-legend { display: flex; flex-wrap: wrap; gap: 10px 20px; padding: 14px 24px; color: var(--muted); font-size: 10px; }
-.legend-related, .legend-evidence { color: #344a41; }
 .inventory-issues { padding: 0 24px 16px; font-size: 12px; color: #86551e; }
 .inventory-issues summary { cursor: pointer; }
 .inventory-issues ul { max-height: 150px; overflow: auto; overflow-wrap: anywhere; line-height: 1.7; }

@@ -1,4 +1,5 @@
 import './inventory-graph.css';
+import { linkKind, linkKinds, memoryLinkTypes, yamlLinkTypes } from './link-types.js';
 import { forceCenter, forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY } from 'd3-force';
 
 const namespace = 'http://www.w3.org/2000/svg';
@@ -81,7 +82,8 @@ export function initInventoryGraph() {
       details.append(element('span', 'EXPLORE THE CONNECTIONS', 'eyebrow'), element('h3', 'A dot, a story.'), element('p', 'Click a dot or focus it and press Enter to inspect its facts and connected IDs. Search by name, ID, or category to focus the graph.'));
       return;
     }
-    details.append(element('span', node.category.toUpperCase(), 'eyebrow'), element('h3', node.label), element('code', node.id), element('p', `${node.file} · ${node.entry.visibility === 'private' ? 'Private' : 'Public'}`));
+    const fromMemory = data.source === 'memory';
+    details.append(element('span', node.category.toUpperCase(), 'eyebrow'), element('h3', node.label), element('code', node.id), element('p', `${fromMemory ? (node.kind === 'skill' ? 'Skill' : 'Memory entry') : node.file} · ${node.entry.visibility === 'private' ? 'Private' : 'Public'}`));
     const connections = shownEdges.filter((edge) => edge.source === node.id || edge.target === node.id);
     details.append(element('h4', `Connections (${connections.length})`));
     const list = element('ul');
@@ -90,7 +92,7 @@ export function initInventoryGraph() {
       const otherId = outgoing ? edge.target : edge.source;
       const other = shownNodes.find((entry) => entry.id === otherId);
       const item = element('li');
-      const kind = edge.kind === 'evidence_ids' ? 'Evidence reference' : 'Association';
+      const kind = linkKind(edge.kind).label;
       const button = element('button', `${outgoing ? `${kind} →` : `${kind} from ←`} ${other.label}`, 'text-button');
       button.type = 'button';
       button.addEventListener('click', () => select(otherId));
@@ -99,6 +101,13 @@ export function initInventoryGraph() {
     }
     details.append(list);
     if (!connections.length) details.append(element('p', 'No connections in the current view.'));
+    if (fromMemory) {
+      // The memory editor fills this in with the entry's facts, links and edit controls.
+      const holder = element('div');
+      holder.id = 'memory-detail';
+      details.append(holder);
+      return;
+    }
     details.append(element('h4', 'Recorded facts'));
     const fields = element('dl');
     for (const [key, value] of Object.entries(node.entry)) {
@@ -116,6 +125,7 @@ export function initInventoryGraph() {
     selected = id;
     highlight(id);
     showDetails();
+    window.dispatchEvent(new CustomEvent('inventory:selected', { detail: { id: shownNodes.some((node) => node.id === id) ? id : null, source: data.source || 'yaml' } }));
   }
 
   function highlight(id) {
@@ -132,6 +142,24 @@ export function initInventoryGraph() {
     for (const edge of svg.querySelectorAll('.inventory-edge')) {
       edge.classList.toggle('is-dimmed', Boolean(id) && edge.dataset.source !== id && edge.dataset.target !== id);
     }
+  }
+
+  function drawLinkLegend() {
+    const legend = document.querySelector('#inventory-link-legend');
+    legend.replaceChildren(...(data.source === 'memory' ? memoryLinkTypes : yamlLinkTypes).map((kind) => {
+      const item = element('span', linkKind(kind).label);
+      item.className = 'legend-item';
+      item.dataset.kind = kind;
+      const sample = svgElement('svg', { width: '34', height: '10', 'aria-hidden': 'true', class: 'legend-sample' });
+      sample.append(svgElement('path', { d: 'M 1 5 L 33 5', class: `legend-line ${kind}` }));
+      item.prepend(sample);
+      return item;
+    }));
+    const memory = data.source === 'memory';
+    document.querySelector('#inventory-badge').textContent = memory ? 'Career memory · edits need your approval' : 'Read-only · force-directed graph';
+    document.querySelector('#inventory-footer').textContent = memory
+      ? 'Memory database · profile contacts excluded · nothing changes until you approve a shown diff.'
+      : 'Read-only · agent/inventory · profile contacts excluded · nothing is saved or uploaded.';
   }
 
   function draw() {
@@ -152,7 +180,7 @@ export function initInventoryGraph() {
     if (!shownNodes.some((node) => node.id === selected)) selected = null;
     svg.replaceChildren();
     const definitions = svgElement('defs');
-    for (const [kind, color] of [['related_ids', '#8a938b'], ['evidence_ids', '#47736f']]) {
+    for (const [kind, { color }] of Object.entries(linkKinds)) {
       const marker = svgElement('marker', { id: `inventory-arrow-${kind}`, viewBox: '0 0 10 10', refX: '9', refY: '5', markerWidth: '7', markerHeight: '7', orient: 'auto-start-reverse' });
       marker.append(svgElement('path', { d: 'M 0 0 L 10 5 L 0 10 z', fill: color }));
       definitions.append(marker);
@@ -163,6 +191,7 @@ export function initInventoryGraph() {
       return rank(a) - rank(b) || a.localeCompare(b);
     });
     const categoryColor = (category) => colors[(categoryOrder.includes(category) ? categoryOrder.indexOf(category) : categories.indexOf(category)) % colors.length];
+    drawLinkLegend();
     const legend = document.querySelector('#inventory-categories');
     legend.replaceChildren(...categories.map((category) => {
       const item = element('span', category);
@@ -218,7 +247,7 @@ export function initInventoryGraph() {
         const dx = to.x - from.x;
         const dy = to.y - from.y;
         const distance = Math.hypot(dx, dy) || 1;
-        const offset = link.kind === 'evidence_ids' ? 8 : -8;
+        const offset = linkKind(link.kind).offset;
         link.element.setAttribute('d', `M ${from.x + dx / distance * from.radius} ${from.y + dy / distance * from.radius} Q ${(from.x + to.x) / 2 - dy / distance * offset} ${(from.y + to.y) / 2 + dx / distance * offset} ${to.x - dx / distance * (to.radius + 5)} ${to.y - dy / distance * (to.radius + 5)}`);
       }
     }
@@ -242,7 +271,7 @@ export function initInventoryGraph() {
     fit();
   }
 
-  async function load() {
+  async function load({ keep = false } = {}) {
     const current = ++request;
     loaded = false;
     simulation?.stop();
@@ -250,20 +279,21 @@ export function initInventoryGraph() {
     data = { nodes: [], edges: [], issues: [] };
     shownNodes = [];
     shownEdges = [];
-    selected = null;
+    if (!keep) selected = null;
     svg.replaceChildren();
     details.replaceChildren();
     document.querySelector('#inventory-issues').hidden = true;
     status.textContent = 'Loading local inventory…';
     reload.disabled = true;
     try {
-      const response = await fetch('/__cv-preview/inventory', { cache: 'no-store' });
+      const response = await fetch('/__cv-preview/inventory', { cache: 'no-store', headers: { 'X-CV-Studio': 'memory' } });
       if (!response.headers.get('content-type')?.includes('application/json')) throw new Error('Inventory is available with npm run dev or npm run preview, not a standalone static page.');
       const result = await response.json();
       if (current !== request) return;
       if (!response.ok) throw new Error(result.error || 'Inventory could not be loaded.');
       data = result;
       loaded = true;
+      window.dispatchEvent(new CustomEvent('inventory:loaded', { detail: { data } }));
       const issues = document.querySelector('#inventory-issues');
       issues.hidden = !data.issues.length;
       issues.querySelector('summary').textContent = `Inventory issues (${data.issues.length})`;
@@ -271,7 +301,10 @@ export function initInventoryGraph() {
       draw();
       if (panel.hidden) simulation?.stop();
     } catch (error) {
-      if (current === request) status.textContent = error.message;
+      if (current === request) {
+        status.textContent = error.message;
+        window.dispatchEvent(new CustomEvent('inventory:loaded', { detail: { data: null } }));
+      }
     } finally {
       if (current === request) reload.disabled = false;
     }
@@ -287,7 +320,8 @@ export function initInventoryGraph() {
       simulation?.stop();
     }
   });
-  reload.addEventListener('click', load);
+  reload.addEventListener('click', () => load());
+  window.addEventListener('inventory:reload', ({ detail }) => { if (detail?.select) selected = detail.select; load({ keep: true }); });
   search.addEventListener('input', () => { if (loaded) draw(); });
   showPrivate.addEventListener('change', () => { if (loaded) draw(); });
   document.querySelector('#inventory-fit').addEventListener('click', fit);
