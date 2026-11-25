@@ -1,0 +1,1111 @@
+{
+  "changes": [
+    {
+      "op": "upsert_entry",
+      "entry": {
+        "id": "profile",
+        "category": "profile",
+        "visibility": "public",
+        "last_confirmed": "2026-10",
+        "extra": {
+          "name": "Noa Sela",
+          "city": "Haifa",
+          "country": "Israel",
+          "email": "noa.sela@example.com",
+          "phone": "+972-50-000-0142",
+          "links": [
+            "https://example.org/noa-sela"
+          ]
+        }
+      }
+    },
+    {
+      "op": "upsert_entry",
+      "entry": {
+        "id": "education-bsc-life-sciences",
+        "category": "education",
+        "title": "B.Sc. in Life Sciences, Data Analysis Track",
+        "visibility": "public",
+        "last_confirmed": "2026-10",
+        "organization": "Carmel Valley University",
+        "start_date": "2022-10",
+        "end_date": "2025-06",
+        "extra": {
+          "qualification": "B.Sc.",
+          "field": "Life Sciences",
+          "status": "completed"
+        }
+      }
+    },
+    {
+      "op": "upsert_fact",
+      "fact": {
+        "id": "education-bsc-life-sciences.f1",
+        "entry_id": "education-bsc-life-sciences",
+        "kind": "coursework",
+        "text": "Completed courses in statistics, introductory databases with SQL, cell biology and laboratory methods.",
+        "position": 1
+      }
+    },
+    {
+      "op": "upsert_fact",
+      "fact": {
+        "id": "education-bsc-life-sciences.f2",
+        "entry_id": "education-bsc-life-sciences",
+        "kind": "coursework",
+        "text": "Analysed a class experiment dataset in R for a statistics course and reported the findings in a short written summary.",
+        "position": 2,
+        "personal": true
+      }
+    },
+    {
+      "op": "upsert_fact",
+      "fact": {
+        "id": "education-bsc-life-sciences.f3",
+        "entry_id": "education-bsc-life-sciences",
+        "kind": "other",
+        "text": "Final grade average recorded as 84 (self-reported, unverified by an official transcript).",
+        "position": 3,
+        "visibility": "private"
+      }
+    },
+    {
+      "op": "upsert_source",
+      "source": {
+        "id": "education-bsc-life-sciences.s1",
+        "kind": "document",
+        "supports": "Degree completion.",
+        "shareable": false,
+        "reference": "Diploma held by the candidate; no copy attached.",
+        "entry_id": "education-bsc-life-sciences"
+      }
+    },
+    {
+      "op": "upsert_entry",
+      "entry": {
+        "id": "experience-service-logistics",
+        "category": "experience",
+        "title": "Operations Coordinator",
+        "visibility": "public",
+        "last_confirmed": "2026-10",
+        "organization": "Example Logistics Unit",
+        "start_date": "2019-11",
+        "end_date": "2022-07",
+        "extra": {
+          "kind": "military",
+          "location": "Central Israel"
+        }
+      }
+    },
+    {
+      "op": "upsert_fact",
+      "fact": {
+        "id": "experience-service-logistics.f1",
+        "entry_id": "experience-service-logistics",
+        "kind": "contribution",
+        "text": "Prepared weekly duty schedules for a team of about 25 soldiers in a shared spreadsheet and updated them when availability changed.",
+        "position": 1,
+        "personal": true
+      }
+    },
+    {
+      "op": "upsert_fact",
+      "fact": {
+        "id": "experience-service-logistics.f2",
+        "entry_id": "experience-service-logistics",
+        "kind": "contribution",
+        "text": "Kept a daily equipment inventory log and reported missing items to the commanding officer.",
+        "position": 2,
+        "personal": true
+      }
+    },
+    {
+      "op": "upsert_fact",
+      "fact": {
+        "id": "experience-service-logistics.f3",
+        "entry_id": "experience-service-logistics",
+        "kind": "outcome",
+        "text": "The unit passed two routine equipment audits during the period.",
+        "position": 3,
+        "personal": false
+      }
+    },
+    {
+      "op": "upsert_fact",
+      "fact": {
+        "id": "experience-service-logistics.f4",
+        "entry_id": "experience-service-logistics",
+        "kind": "other",
+        "text": "Served on a specific base whose name and mission details must not be disclosed (turquoise-lantern base).",
+        "position": 4,
+        "visibility": "private"
+      }
+    },
+    {
+      "op": "upsert_source",
+      "source": {
+        "id": "experience-service-logistics.s1",
+        "kind": "self_report",
+        "supports": "Role, dates and duties.",
+        "shareable": false,
+        "entry_id": "experience-service-logistics"
+      }
+    },
+    {
+      "op": "upsert_entry",
+      "entry": {
+        "id": "experience-lab-assistant",
+        "category": "experience",
+        "title": "Teaching Assistant, Introductory Biology Lab",
+        "visibility": "public",
+        "last_confirmed": "2026-10",
+        "organization": "Carmel Valley University",
+        "start_date": "2023-10",
+        "end_date": "2025-06",
+        "extra": {
+          "kind": "part-time",
+          "location": "Haifa",
+          "tools": [
+            "Excel"
+          ]
+        }
+      }
+    },
+    {
+      "op": "upsert_fact",
+      "fact": {
+        "id": "experience-lab-assistant.f1",
+        "entry_id": "experience-lab-assistant",
+        "kind": "contribution",
+        "text": "Prepared reagents and plated samples for weekly undergraduate lab sessions, following written safety procedures.",
+        "position": 1,
+        "personal": true
+      }
+    },
+    {
+      "op": "upsert_fact",
+      "fact": {
+        "id": "experience-lab-assistant.f2",
+        "entry_id": "experience-lab-assistant",
+        "kind": "responsibility",
+        "text": "Supervised a group of 18 students per session and checked their pipetting technique and lab notebooks.",
+        "position": 2,
+        "personal": true
+      }
+    },
+    {
+      "op": "upsert_fact",
+      "fact": {
+        "id": "experience-lab-assistant.f3",
+        "entry_id": "experience-lab-assistant",
+        "kind": "contribution",
+        "text": "Entered and checked student measurement data in Excel and flagged inconsistent results to the lecturer.",
+        "position": 3,
+        "personal": true
+      }
+    },
+    {
+      "op": "upsert_source",
+      "source": {
+        "id": "experience-lab-assistant.s1",
+        "kind": "self_report",
+        "supports": "Role and duties.",
+        "shareable": false,
+        "entry_id": "experience-lab-assistant"
+      }
+    },
+    {
+      "op": "upsert_entry",
+      "entry": {
+        "id": "experience-cafe-shift",
+        "category": "experience",
+        "title": "Barista and Shift Support",
+        "visibility": "public",
+        "last_confirmed": "2026-10",
+        "organization": "Blue Harbor Cafe",
+        "start_date": "2022-11",
+        "end_date": "2023-09",
+        "extra": {
+          "kind": "part-time",
+          "location": "Haifa"
+        }
+      }
+    },
+    {
+      "op": "upsert_fact",
+      "fact": {
+        "id": "experience-cafe-shift.f1",
+        "entry_id": "experience-cafe-shift",
+        "kind": "contribution",
+        "text": "Served about 120 customers per shift, handled complaints and corrected orders on the spot.",
+        "position": 1,
+        "personal": true,
+        "metric": {
+          "value": 120,
+          "unit": "customers per shift",
+          "scope": "typical busy shift",
+          "estimate": true
+        }
+      }
+    },
+    {
+      "op": "upsert_fact",
+      "fact": {
+        "id": "experience-cafe-shift.f2",
+        "entry_id": "experience-cafe-shift",
+        "kind": "contribution",
+        "text": "Trained two new employees on the till and opening routine.",
+        "position": 2,
+        "personal": true
+      }
+    },
+    {
+      "op": "upsert_source",
+      "source": {
+        "id": "experience-cafe-shift.s1",
+        "kind": "self_report",
+        "supports": "Role and duties.",
+        "shareable": false,
+        "entry_id": "experience-cafe-shift"
+      }
+    },
+    {
+      "op": "upsert_entry",
+      "entry": {
+        "id": "project-sales-dashboard",
+        "category": "project",
+        "title": "Campus Cafe Sales Dashboard",
+        "visibility": "public",
+        "last_confirmed": "2026-10",
+        "start_date": "2024-09",
+        "end_date": "2025-01",
+        "extra": {
+          "tools": [
+            "SQL",
+            "Python",
+            "Excel"
+          ],
+          "links": []
+        }
+      }
+    },
+    {
+      "op": "upsert_fact",
+      "fact": {
+        "id": "project-sales-dashboard.f1",
+        "entry_id": "project-sales-dashboard",
+        "kind": "contribution",
+        "text": "Wrote SQL queries in SQLite to join daily sales, product and supplier tables and answer questions from the cafe owner.",
+        "position": 1,
+        "personal": true
+      }
+    },
+    {
+      "op": "upsert_fact",
+      "fact": {
+        "id": "project-sales-dashboard.f2",
+        "entry_id": "project-sales-dashboard",
+        "kind": "contribution",
+        "text": "Wrote a Python script with pandas that cleaned the exported sales file and produced a weekly summary table.",
+        "position": 2,
+        "personal": true
+      }
+    },
+    {
+      "op": "upsert_fact",
+      "fact": {
+        "id": "project-sales-dashboard.f3",
+        "entry_id": "project-sales-dashboard",
+        "kind": "outcome",
+        "text": "The weekly report took about 1 hour instead of about 3 hours of manual spreadsheet work.",
+        "position": 3,
+        "personal": true,
+        "metric": {
+          "value": 2,
+          "unit": "hours saved per week",
+          "scope": "weekly sales report",
+          "baseline": 3,
+          "estimate": true
+        }
+      }
+    },
+    {
+      "op": "upsert_source",
+      "source": {
+        "id": "project-sales-dashboard.f3.s1",
+        "kind": "self_report",
+        "supports": "Time saving, stated from memory, not measured.",
+        "shareable": false,
+        "fact_id": "project-sales-dashboard.f3"
+      }
+    },
+    {
+      "op": "upsert_source",
+      "source": {
+        "id": "project-sales-dashboard.s1",
+        "kind": "repository",
+        "supports": "Code of the dashboard scripts.",
+        "shareable": false,
+        "reference": "https://example.com/private-repos/turquoise-lantern-dashboard",
+        "entry_id": "project-sales-dashboard"
+      }
+    },
+    {
+      "op": "upsert_source",
+      "source": {
+        "id": "project-sales-dashboard.s2",
+        "kind": "public_link",
+        "supports": "Short public write-up of the project.",
+        "shareable": true,
+        "reference": "https://example.org/noa-sela/sales-dashboard",
+        "entry_id": "project-sales-dashboard"
+      }
+    },
+    {
+      "op": "add_link",
+      "link": {
+        "from_id": "project-sales-dashboard",
+        "to_id": "education-bsc-life-sciences",
+        "type": "done_during"
+      }
+    },
+    {
+      "op": "upsert_entry",
+      "entry": {
+        "id": "project-home-server",
+        "category": "project",
+        "title": "Home Server with Containers and Automated Builds",
+        "visibility": "public",
+        "last_confirmed": "2026-10",
+        "start_date": "2024-02",
+        "end_date": "2024-06",
+        "extra": {
+          "tools": [
+            "Docker",
+            "Git",
+            "Bash"
+          ]
+        }
+      }
+    },
+    {
+      "op": "upsert_fact",
+      "fact": {
+        "id": "project-home-server.f1",
+        "entry_id": "project-home-server",
+        "kind": "contribution",
+        "text": "Packaged three small web applications in Docker containers and ran them together with a compose file on a spare computer.",
+        "position": 1,
+        "personal": true
+      }
+    },
+    {
+      "op": "upsert_fact",
+      "fact": {
+        "id": "project-home-server.f2",
+        "entry_id": "project-home-server",
+        "kind": "contribution",
+        "text": "Kept the configuration in Git and wrote a Bash script that pulled updates and restarted the containers.",
+        "position": 2,
+        "personal": true
+      }
+    },
+    {
+      "op": "upsert_fact",
+      "fact": {
+        "id": "project-home-server.f3",
+        "entry_id": "project-home-server",
+        "kind": "contribution",
+        "text": "Added a nightly Bash health check that e-mailed a short log when a container stopped.",
+        "position": 3,
+        "personal": true
+      }
+    },
+    {
+      "op": "upsert_source",
+      "source": {
+        "id": "project-home-server.s1",
+        "kind": "self_report",
+        "supports": "Personal hobby setup; no production use.",
+        "shareable": false,
+        "entry_id": "project-home-server"
+      }
+    },
+    {
+      "op": "upsert_entry",
+      "entry": {
+        "id": "project-bug-hunt",
+        "category": "project",
+        "title": "Open-Source Form Library Bug Report Study",
+        "visibility": "public",
+        "last_confirmed": "2026-10",
+        "start_date": "2024-11",
+        "end_date": "2025-01",
+        "extra": {
+          "tools": [
+            "Browser developer tools"
+          ]
+        }
+      }
+    },
+    {
+      "op": "upsert_fact",
+      "fact": {
+        "id": "project-bug-hunt.f1",
+        "entry_id": "project-bug-hunt",
+        "kind": "contribution",
+        "text": "Tested a small open-source form library by hand, wrote 14 bug reports with reproduction steps and screenshots, and re-tested the fixes.",
+        "position": 1,
+        "personal": true
+      }
+    },
+    {
+      "op": "upsert_fact",
+      "fact": {
+        "id": "project-bug-hunt.f2",
+        "entry_id": "project-bug-hunt",
+        "kind": "contribution",
+        "text": "Wrote a test checklist covering required fields, input limits and error messages.",
+        "position": 2,
+        "personal": true
+      }
+    },
+    {
+      "op": "upsert_source",
+      "source": {
+        "id": "project-bug-hunt.f1.s1",
+        "kind": "public_link",
+        "supports": "Issue tracker entries with the reports.",
+        "shareable": true,
+        "reference": "https://example.org/forms-lib/issues?author=noa-sela",
+        "fact_id": "project-bug-hunt.f1"
+      }
+    },
+    {
+      "op": "upsert_entry",
+      "entry": {
+        "id": "project-newsletter",
+        "category": "project",
+        "title": "Student Club Newsletter",
+        "visibility": "public",
+        "last_confirmed": "2026-10",
+        "start_date": "2023-03",
+        "end_date": "2024-06",
+        "extra": {
+          "tools": [
+            "Canva"
+          ]
+        }
+      }
+    },
+    {
+      "op": "upsert_fact",
+      "fact": {
+        "id": "project-newsletter.f1",
+        "entry_id": "project-newsletter",
+        "kind": "contribution",
+        "text": "Wrote and edited a monthly newsletter of about 600 words for a 300-member student club and chose the topics with the board.",
+        "position": 1,
+        "personal": true
+      }
+    },
+    {
+      "op": "upsert_fact",
+      "fact": {
+        "id": "project-newsletter.f2",
+        "entry_id": "project-newsletter",
+        "kind": "outcome",
+        "text": "Open rate reached about 45 percent in the last issue, as shown by the mailing tool.",
+        "position": 2,
+        "personal": false,
+        "metric": {
+          "value": 45,
+          "unit": "percent open rate",
+          "scope": "last issue",
+          "estimate": false
+        }
+      }
+    },
+    {
+      "op": "upsert_source",
+      "source": {
+        "id": "project-newsletter.f2.s1",
+        "kind": "document",
+        "supports": "Mailing tool statistics screenshot.",
+        "shareable": false,
+        "reference": "Screenshot kept by the candidate.",
+        "fact_id": "project-newsletter.f2"
+      }
+    },
+    {
+      "op": "upsert_entry",
+      "entry": {
+        "id": "project-plate-reader-notes",
+        "category": "project",
+        "title": "Plate Reader Data Notebook",
+        "visibility": "public",
+        "last_confirmed": "2026-10",
+        "start_date": "2024-03",
+        "end_date": "2024-05",
+        "extra": {
+          "tools": [
+            "R"
+          ]
+        }
+      }
+    },
+    {
+      "op": "upsert_fact",
+      "fact": {
+        "id": "project-plate-reader-notes.f1",
+        "entry_id": "project-plate-reader-notes",
+        "kind": "description",
+        "text": "Collected plate reader results from a lab course in one notebook for later reference.",
+        "position": 1,
+        "personal": true
+      }
+    },
+    {
+      "op": "upsert_entry",
+      "entry": {
+        "id": "certification-sql-fundamentals",
+        "category": "certification",
+        "title": "SQL Fundamentals Certificate",
+        "visibility": "public",
+        "last_confirmed": "2026-10",
+        "organization": "Example Data Institute",
+        "start_date": "2024-08",
+        "extra": {
+          "status": "earned",
+          "credential_url": "https://example.org/credentials/sqlf-0001"
+        }
+      }
+    },
+    {
+      "op": "upsert_fact",
+      "fact": {
+        "id": "certification-sql-fundamentals.f1",
+        "entry_id": "certification-sql-fundamentals",
+        "kind": "description",
+        "text": "Online course with graded exercises on SELECT, JOIN, GROUP BY and subqueries.",
+        "position": 1,
+        "personal": true
+      }
+    },
+    {
+      "op": "upsert_source",
+      "source": {
+        "id": "certification-sql-fundamentals.s1",
+        "kind": "certificate",
+        "supports": "Certificate of completion.",
+        "shareable": true,
+        "reference": "https://example.org/credentials/sqlf-0001",
+        "entry_id": "certification-sql-fundamentals"
+      }
+    },
+    {
+      "op": "upsert_entry",
+      "entry": {
+        "id": "certification-cloud-basics",
+        "category": "certification",
+        "title": "Cloud Basics Practitioner",
+        "visibility": "public",
+        "last_confirmed": "2026-10",
+        "organization": "Example Cloud Academy",
+        "extra": {
+          "status": "in_progress"
+        }
+      }
+    },
+    {
+      "op": "upsert_fact",
+      "fact": {
+        "id": "certification-cloud-basics.f1",
+        "entry_id": "certification-cloud-basics",
+        "kind": "description",
+        "text": "Studying for the exam; not yet taken.",
+        "position": 1,
+        "personal": true
+      }
+    },
+    {
+      "op": "upsert_entry",
+      "entry": {
+        "id": "language-hebrew",
+        "category": "language",
+        "title": "Hebrew",
+        "visibility": "public",
+        "last_confirmed": "2026-10",
+        "extra": {
+          "proficiency": "Native"
+        }
+      }
+    },
+    {
+      "op": "upsert_fact",
+      "fact": {
+        "id": "language-hebrew.f1",
+        "entry_id": "language-hebrew",
+        "kind": "description",
+        "text": "First language.",
+        "position": 1
+      }
+    },
+    {
+      "op": "upsert_entry",
+      "entry": {
+        "id": "language-english",
+        "category": "language",
+        "title": "English",
+        "visibility": "public",
+        "last_confirmed": "2026-10",
+        "extra": {
+          "proficiency": "Fluent",
+          "usage_context": "University coursework and documentation"
+        }
+      }
+    },
+    {
+      "op": "upsert_fact",
+      "fact": {
+        "id": "language-english.f1",
+        "entry_id": "language-english",
+        "kind": "description",
+        "text": "Read academic papers and wrote course reports in English.",
+        "position": 1
+      }
+    },
+    {
+      "op": "upsert_entry",
+      "entry": {
+        "id": "volunteering-coding-mentor",
+        "category": "volunteering",
+        "title": "Volunteer Mentor, Youth Coding Club",
+        "visibility": "public",
+        "last_confirmed": "2026-10",
+        "organization": "Example Community Center",
+        "start_date": "2023-09",
+        "end_date": "present",
+        "extra": {}
+      }
+    },
+    {
+      "op": "upsert_fact",
+      "fact": {
+        "id": "volunteering-coding-mentor.f1",
+        "entry_id": "volunteering-coding-mentor",
+        "kind": "contribution",
+        "text": "Helps a group of about 10 teenagers once a week with first Python exercises and explains errors step by step.",
+        "position": 1,
+        "personal": true
+      }
+    },
+    {
+      "op": "upsert_source",
+      "source": {
+        "id": "volunteering-coding-mentor.s1",
+        "kind": "self_report",
+        "supports": "Role and activity.",
+        "shareable": false,
+        "entry_id": "volunteering-coding-mentor"
+      }
+    },
+    {
+      "op": "upsert_entry",
+      "entry": {
+        "id": "experience-private-caregiving",
+        "category": "experience",
+        "title": "Family Caregiving Period",
+        "visibility": "private",
+        "last_confirmed": "2026-10",
+        "start_date": "2022-07",
+        "end_date": "2022-09",
+        "extra": {}
+      }
+    },
+    {
+      "op": "upsert_fact",
+      "fact": {
+        "id": "experience-private-caregiving.f1",
+        "entry_id": "experience-private-caregiving",
+        "kind": "description",
+        "text": "Took time off to care for a relative during a health crisis (quartz-heron private note).",
+        "position": 1
+      }
+    },
+    {
+      "op": "upsert_source",
+      "source": {
+        "id": "experience-private-caregiving.s1",
+        "kind": "self_report",
+        "supports": "Private context.",
+        "shareable": false,
+        "reference": "Personal note kept in a quartz-heron folder.",
+        "entry_id": "experience-private-caregiving"
+      }
+    },
+    {
+      "op": "upsert_skill",
+      "skill": {
+        "id": "skill-sql",
+        "name": "SQL",
+        "explicit": false,
+        "visibility": "public"
+      }
+    },
+    {
+      "op": "add_link",
+      "link": {
+        "from_id": "skill-sql",
+        "to_id": "project-sales-dashboard.f1",
+        "type": "demonstrates"
+      }
+    },
+    {
+      "op": "add_link",
+      "link": {
+        "from_id": "skill-sql",
+        "to_id": "certification-sql-fundamentals.f1",
+        "type": "demonstrates"
+      }
+    },
+    {
+      "op": "upsert_skill",
+      "skill": {
+        "id": "skill-python",
+        "name": "Python",
+        "explicit": false,
+        "visibility": "public"
+      }
+    },
+    {
+      "op": "add_link",
+      "link": {
+        "from_id": "skill-python",
+        "to_id": "project-sales-dashboard.f2",
+        "type": "demonstrates"
+      }
+    },
+    {
+      "op": "add_link",
+      "link": {
+        "from_id": "skill-python",
+        "to_id": "volunteering-coding-mentor.f1",
+        "type": "demonstrates"
+      }
+    },
+    {
+      "op": "upsert_skill",
+      "skill": {
+        "id": "skill-spreadsheets",
+        "name": "Excel",
+        "explicit": false,
+        "visibility": "public"
+      }
+    },
+    {
+      "op": "add_link",
+      "link": {
+        "from_id": "skill-spreadsheets",
+        "to_id": "experience-service-logistics.f1",
+        "type": "demonstrates"
+      }
+    },
+    {
+      "op": "add_link",
+      "link": {
+        "from_id": "skill-spreadsheets",
+        "to_id": "experience-lab-assistant.f3",
+        "type": "demonstrates"
+      }
+    },
+    {
+      "op": "upsert_skill",
+      "skill": {
+        "id": "skill-docker",
+        "name": "Docker",
+        "explicit": false,
+        "visibility": "public"
+      }
+    },
+    {
+      "op": "add_link",
+      "link": {
+        "from_id": "skill-docker",
+        "to_id": "project-home-server.f1",
+        "type": "demonstrates"
+      }
+    },
+    {
+      "op": "upsert_skill",
+      "skill": {
+        "id": "skill-git",
+        "name": "Git",
+        "explicit": false,
+        "visibility": "public"
+      }
+    },
+    {
+      "op": "add_link",
+      "link": {
+        "from_id": "skill-git",
+        "to_id": "project-home-server.f2",
+        "type": "demonstrates"
+      }
+    },
+    {
+      "op": "upsert_skill",
+      "skill": {
+        "id": "skill-bash",
+        "name": "Bash",
+        "explicit": false,
+        "visibility": "public"
+      }
+    },
+    {
+      "op": "add_link",
+      "link": {
+        "from_id": "skill-bash",
+        "to_id": "project-home-server.f3",
+        "type": "demonstrates"
+      }
+    },
+    {
+      "op": "upsert_skill",
+      "skill": {
+        "id": "skill-manual-testing",
+        "name": "Manual software testing",
+        "explicit": false,
+        "visibility": "public"
+      }
+    },
+    {
+      "op": "add_link",
+      "link": {
+        "from_id": "skill-manual-testing",
+        "to_id": "project-bug-hunt.f1",
+        "type": "demonstrates"
+      }
+    },
+    {
+      "op": "add_link",
+      "link": {
+        "from_id": "skill-manual-testing",
+        "to_id": "project-bug-hunt.f2",
+        "type": "demonstrates"
+      }
+    },
+    {
+      "op": "upsert_skill",
+      "skill": {
+        "id": "skill-bug-reporting",
+        "name": "Bug reporting",
+        "explicit": false,
+        "visibility": "public"
+      }
+    },
+    {
+      "op": "add_link",
+      "link": {
+        "from_id": "skill-bug-reporting",
+        "to_id": "project-bug-hunt.f1",
+        "type": "demonstrates"
+      }
+    },
+    {
+      "op": "upsert_skill",
+      "skill": {
+        "id": "skill-content-writing",
+        "name": "Content writing",
+        "explicit": false,
+        "visibility": "public"
+      }
+    },
+    {
+      "op": "add_link",
+      "link": {
+        "from_id": "skill-content-writing",
+        "to_id": "project-newsletter.f1",
+        "type": "demonstrates"
+      }
+    },
+    {
+      "op": "upsert_skill",
+      "skill": {
+        "id": "skill-customer-service",
+        "name": "Customer service",
+        "explicit": false,
+        "visibility": "public"
+      }
+    },
+    {
+      "op": "add_link",
+      "link": {
+        "from_id": "skill-customer-service",
+        "to_id": "experience-cafe-shift.f1",
+        "type": "demonstrates"
+      }
+    },
+    {
+      "op": "upsert_skill",
+      "skill": {
+        "id": "skill-lab-technique",
+        "name": "Laboratory technique",
+        "explicit": false,
+        "visibility": "public"
+      }
+    },
+    {
+      "op": "add_link",
+      "link": {
+        "from_id": "skill-lab-technique",
+        "to_id": "experience-lab-assistant.f1",
+        "type": "demonstrates"
+      }
+    },
+    {
+      "op": "add_link",
+      "link": {
+        "from_id": "skill-lab-technique",
+        "to_id": "experience-lab-assistant.f2",
+        "type": "demonstrates"
+      }
+    },
+    {
+      "op": "upsert_skill",
+      "skill": {
+        "id": "skill-statistics",
+        "name": "Statistics",
+        "explicit": false,
+        "visibility": "public"
+      }
+    },
+    {
+      "op": "add_link",
+      "link": {
+        "from_id": "skill-statistics",
+        "to_id": "education-bsc-life-sciences.f2",
+        "type": "demonstrates"
+      }
+    },
+    {
+      "op": "upsert_skill",
+      "skill": {
+        "id": "skill-r",
+        "name": "R",
+        "explicit": true,
+        "visibility": "public"
+      }
+    },
+    {
+      "op": "upsert_skill",
+      "skill": {
+        "id": "skill-kubernetes",
+        "name": "Kubernetes",
+        "explicit": true,
+        "visibility": "public"
+      }
+    },
+    {
+      "op": "upsert_skill",
+      "skill": {
+        "id": "skill-tableau",
+        "name": "Tableau",
+        "explicit": true,
+        "visibility": "public"
+      }
+    },
+    {
+      "op": "upsert_skill",
+      "skill": {
+        "id": "skill-inventory-control",
+        "name": "Inventory control",
+        "explicit": false,
+        "visibility": "private"
+      }
+    },
+    {
+      "op": "add_link",
+      "link": {
+        "from_id": "skill-inventory-control",
+        "to_id": "experience-service-logistics.f2",
+        "type": "demonstrates"
+      }
+    },
+    {
+      "op": "add_link",
+      "link": {
+        "from_id": "project-home-server",
+        "to_id": "education-bsc-life-sciences",
+        "type": "done_during"
+      }
+    },
+    {
+      "op": "add_link",
+      "link": {
+        "from_id": "project-bug-hunt",
+        "to_id": "education-bsc-life-sciences",
+        "type": "done_during"
+      }
+    },
+    {
+      "op": "add_link",
+      "link": {
+        "from_id": "project-newsletter",
+        "to_id": "education-bsc-life-sciences",
+        "type": "done_during"
+      }
+    },
+    {
+      "op": "add_link",
+      "link": {
+        "from_id": "project-plate-reader-notes",
+        "to_id": "education-bsc-life-sciences",
+        "type": "done_during"
+      }
+    },
+    {
+      "op": "add_link",
+      "link": {
+        "from_id": "certification-sql-fundamentals",
+        "to_id": "project-sales-dashboard",
+        "type": "related"
+      }
+    },
+    {
+      "op": "add_link",
+      "link": {
+        "from_id": "project-sales-dashboard",
+        "to_id": "project-plate-reader-notes",
+        "type": "follow_up_of"
+      }
+    },
+    {
+      "op": "upsert_preference",
+      "preference": {
+        "id": "pref-never-cloud",
+        "rule": "Never claim professional cloud, Kubernetes or Tableau experience; those are not evidenced.",
+        "scope": "never_claim",
+        "active": true
+      }
+    },
+    {
+      "op": "upsert_preference",
+      "preference": {
+        "id": "pref-style-concise",
+        "rule": "Use short bullets in plain English and avoid first-person pronouns.",
+        "scope": "style",
+        "active": true
+      }
+    },
+    {
+      "op": "upsert_preference",
+      "preference": {
+        "id": "pref-old-never",
+        "rule": "Never mention hobbies (inactive rule, kept for history).",
+        "scope": "never_claim",
+        "active": false
+      }
+    }
+  ]
+}

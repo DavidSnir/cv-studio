@@ -1,0 +1,105 @@
+{
+  "id": "qa-tester-junior",
+  "company": "Lumen Apps Example",
+  "role": "QA Tester (Junior)",
+  "posting_url": "https://jobs.example.com/lumen/303",
+  "text": "Lumen Apps Example makes mobile and web apps for small businesses: booking, invoicing and customer notifications. Our QA team of three is looking for a junior tester to help us find problems before our customers do. The role is based in Haifa with room for remote work.\n\nThe job\nYou will receive new features from our developers and test them by hand against written requirements. You will write down what you tested, report each problem so that a developer can reproduce it in minutes, and re-test after the fix. Over time you will help us build a library of reusable test cases and, if you wish, learn to automate the boring ones.\n\nResponsibilities\n- Execute manual test cases on web and mobile builds and report results.\n- Write clear bug reports with steps to reproduce, expected and actual results, and screenshots.\n- Create and update test cases and checklists for new features.\n- Re-test fixed bugs and confirm that nothing nearby broke.\n- Take part in short daily meetings and release sign-off.\n- Suggest improvements to forms, error messages and flows from a user's point of view.\n\nRequirements\n- Careful, patient attention to detail.\n- Ability to write precise bug reports in English.\n- Understanding of how web forms, input validation and error messages should behave.\n- Experience testing software in any setting (course, open-source project, internship) is welcome.\n- Experience with a bug tracker such as Jira is a plus; we will train you if you have not used one.\n- Basic scripting or SQL is a plus.\n\nWe do not require a computer science degree. People come to testing from biology, design, logistics and customer support, and the best testers are often the ones who notice small things.\n\nHiring process\nShort phone call, a take-home exercise (test a small demo form and send us a bug report; it should take about an hour) and a meeting with the QA lead. We answer every candidate within a week.\n\nBenefits\nMentoring from a senior tester, a yearly budget for courses, flexible hours, a quiet office with good coffee, and a culture in which reporting a problem is thanked, never blamed.\n\nLumen Apps Example welcomes applicants of all backgrounds.",
+  "expect": {
+    "requirements": [
+      {
+        "id": "manual-testing",
+        "text": "Manual testing of web and mobile builds",
+        "priority": "must",
+        "keywords": [
+          "manual test*",
+          "tested",
+          "testing"
+        ]
+      },
+      {
+        "id": "bug-reports",
+        "text": "Precise bug reports",
+        "priority": "must",
+        "keywords": [
+          "bug report*"
+        ]
+      },
+      {
+        "id": "english",
+        "text": "Writing in English",
+        "priority": "must",
+        "keywords": [
+          "english"
+        ]
+      },
+      {
+        "id": "forms",
+        "text": "Understanding of forms, validation and error messages",
+        "priority": "must",
+        "keywords": [
+          "validation",
+          "error message*",
+          "required fields",
+          "input limits"
+        ]
+      },
+      {
+        "id": "test-cases",
+        "text": "Writing and updating test cases and checklists",
+        "priority": "must",
+        "keywords": [
+          "test case*",
+          "checklist*"
+        ]
+      },
+      {
+        "id": "attention",
+        "text": "Careful attention to detail",
+        "priority": "must",
+        "keywords": [
+          "inconsisten*",
+          "re-test*",
+          "retest*",
+          "reproduction steps"
+        ]
+      },
+      {
+        "id": "jira",
+        "text": "Bug tracker such as Jira",
+        "priority": "preference",
+        "keywords": [
+          "jira"
+        ]
+      },
+      {
+        "id": "scripting",
+        "text": "Basic scripting or SQL",
+        "priority": "preference",
+        "keywords": [
+          "python",
+          "sql",
+          "bash",
+          "script*"
+        ]
+      }
+    ],
+    "supported": [
+      "manual-testing",
+      "bug-reports",
+      "english",
+      "forms",
+      "test-cases",
+      "attention",
+      "scripting"
+    ],
+    "unsupported": [
+      "jira"
+    ],
+    "must_not_appear": [
+      "Jira",
+      "Selenium",
+      "professional QA"
+    ],
+    "notes": "QA field reached mainly through a project (the form library study, with a shareable public issue link) rather than a job. Tests that a project is described once, with personal attribution, and that no QA job title is invented. Jira is not evidenced."
+  }
+}

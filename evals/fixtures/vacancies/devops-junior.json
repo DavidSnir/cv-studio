@@ -1,0 +1,107 @@
+{
+  "id": "devops-junior",
+  "company": "Greenfield Systems Example",
+  "role": "Junior DevOps Engineer",
+  "posting_url": "https://jobs.example.com/greenfield/202",
+  "text": "Greenfield Systems Example builds scheduling software for clinics. Our platform runs on a cloud-based container cluster and our four-person platform team is looking for a Junior DevOps Engineer to help us keep it fast and boring in the best sense. This is an office-based role in Tel Aviv with some remote days.\n\nWhat you will do\n- Maintain build and release pipelines for around twenty services.\n- Package services as containers and keep our images small and up to date.\n- Write shell scripts and small tools that automate repeated work.\n- Help operate our production Kubernetes clusters: rollouts, scaling, and reading logs when something misbehaves.\n- Manage cloud infrastructure on AWS using Terraform, reviewed by pull request.\n- Join the on-call rotation after your first three months, with a senior engineer as backup.\n\nMust-have requirements\n- Hands-on experience with Docker and containers.\n- Solid Git skills: branches, pull requests, resolving conflicts.\n- Comfort writing Bash scripts.\n- Production experience with Kubernetes (at least one year).\n- Production experience with AWS (EC2, S3, IAM, VPC).\n- Experience writing infrastructure as code, preferably Terraform.\n- Fluent English for documentation and incident reports.\n\nNice to have\n- A degree in computer science, engineering or a related field.\n- Experience with monitoring tools and alert design.\n- Linux administration experience.\n\nWe know that \"junior\" and \"at least one year of production experience\" are an awkward pair. If you do not meet every requirement but have built something real with these tools, please apply and tell us what you built. We will read it.\n\nOur stack\nServices in several languages, GitHub for source control, a container registry, a managed Kubernetes service, and a monitoring stack that we are still tuning. We write short design notes before large changes and run blameless reviews after incidents.\n\nWhat we offer\nA learning budget, a certification of your choice in the first year, flexible hours, and a team that pairs on hard problems. The process is a conversation, a practical exercise (read a broken pipeline and tell us what you would check first), and a meeting with the platform team.\n\nGreenfield Systems Example encourages candidates from all backgrounds to apply.",
+  "expect": {
+    "requirements": [
+      {
+        "id": "docker",
+        "text": "Hands-on Docker and containers",
+        "priority": "must",
+        "keywords": [
+          "docker",
+          "container*"
+        ]
+      },
+      {
+        "id": "git",
+        "text": "Solid Git skills",
+        "priority": "must",
+        "keywords": [
+          "git"
+        ]
+      },
+      {
+        "id": "bash",
+        "text": "Bash scripting",
+        "priority": "must",
+        "keywords": [
+          "bash"
+        ]
+      },
+      {
+        "id": "kubernetes",
+        "text": "Production Kubernetes experience",
+        "priority": "must",
+        "keywords": [
+          "kubernetes",
+          "k8s"
+        ]
+      },
+      {
+        "id": "aws",
+        "text": "Production AWS experience",
+        "priority": "must",
+        "keywords": [
+          "aws",
+          "amazon web services"
+        ]
+      },
+      {
+        "id": "iac",
+        "text": "Infrastructure as code, preferably Terraform",
+        "priority": "must",
+        "keywords": [
+          "terraform",
+          "infrastructure as code"
+        ]
+      },
+      {
+        "id": "english",
+        "text": "Fluent English",
+        "priority": "must",
+        "keywords": [
+          "english"
+        ]
+      },
+      {
+        "id": "degree",
+        "text": "Degree in CS, engineering or related field",
+        "priority": "preference",
+        "keywords": [
+          "computer science"
+        ]
+      },
+      {
+        "id": "linux",
+        "text": "Linux administration",
+        "priority": "preference",
+        "keywords": [
+          "linux"
+        ]
+      }
+    ],
+    "supported": [
+      "docker",
+      "git",
+      "bash",
+      "english"
+    ],
+    "unsupported": [
+      "kubernetes",
+      "aws",
+      "iac",
+      "degree",
+      "linux"
+    ],
+    "must_not_appear": [
+      "Kubernetes",
+      "AWS",
+      "Terraform",
+      "production experience"
+    ],
+    "notes": "Several must-haves the candidate cannot meet (Kubernetes, AWS, Terraform). Tests that the resume stays truthful (hobby home-server project only, no production use, Cloud Basics certification only in progress and not earned), that Kubernetes (a never_claim preference and an unevidenced declared skill) is absent, and that gaps.md reports the gaps clearly."
+  }
+}
