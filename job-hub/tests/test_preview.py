@@ -105,6 +105,17 @@ def test_remove_does_not_touch_other_sources_or_create_a_missing_database(databa
     assert not missing.exists()
 
 
+def test_imported_resume_jobs_can_be_opened_and_removed(database):
+    key, _ = database.save_job(Job("resume", "Synthetic Role", URL))
+    settings = settings_for(database)
+    assert dispatch("detail", {"identity": key}, settings)["source"] == "resume"
+    assert dispatch("saved", {"source": "resume"}, settings)["total"] == 1
+    assert dispatch("remove", {"identity": key, "removal_approved": True}, settings)["removed"]
+    assert database.jobs() == []
+    with pytest.raises(PreviewError, match="filter"):
+        dispatch("saved", {"source": "synthetic-other"}, settings)
+
+
 def test_saved_jobs_are_paginated_in_sql_and_details_are_loaded_separately(database):
     original = Job(
         "comeet",

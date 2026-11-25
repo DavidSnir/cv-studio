@@ -24,6 +24,10 @@ class PreviewError(Exception):
         super().__init__(message)
 
 
+# Sources CV Preview may list, open and remove: crawled Comeet jobs and imported resume folders.
+PREVIEW_SOURCES = ("comeet", "resume")
+
+
 def validate(operation, payload):
     allowed = {
         "status": set(),
@@ -76,8 +80,7 @@ def validate(operation, payload):
             or sort not in {"first_seen", "last_seen"}
             or not isinstance(seniority, str)
             or seniority not in {"", "Junior", "Mid", "Senior"}
-            or not isinstance(source, str)
-            or len(source) > 100
+            or source not in {"", *PREVIEW_SOURCES}
         ):
             raise PreviewError(400, "invalid_filter", "Choose an available filter or sort order.")
         if type(payload.get("page", 1)) is not int or not 1 <= payload.get("page", 1) <= 100_000:
@@ -164,14 +167,18 @@ def dispatch(operation, payload, settings):
             return database.job_page(**payload)
         if operation == "remove":
             rows = database.jobs(identity=payload["identity"], include_content=False)
-            if not rows or not database.remove_job(payload["identity"], source=rows[0]["source"]):
+            if (
+                not rows
+                or rows[0]["source"] not in PREVIEW_SOURCES
+                or not database.remove_job(payload["identity"], source=rows[0]["source"])
+            ):
                 raise PreviewError(
                     404, "job_not_found", "This job is no longer in the saved database."
                 )
             return {"removed": True, "identity": payload["identity"]}
         if operation == "detail":
             rows = database.jobs(identity=payload["identity"])
-            if not rows:
+            if not rows or rows[0]["source"] not in PREVIEW_SOURCES:
                 raise PreviewError(
                     404, "job_not_found", "This job is no longer in the saved database."
                 )
