@@ -4,11 +4,11 @@
 
 Update this section at every phase boundary and whenever a pending decision is resolved.
 
-- **Phase:** 0 (safety net), in progress on branch `phase-0` (main checkout). `main` is untouched until the user approves the phase result.
+- **Phase:** 0 (safety net) **done** and approved 2026-11-25; `main` pushed and GitHub Actions CI green (4 jobs). Next: phase 1 (memory in SQLite), not started; plan its tasks and get the user's approval first.
 - **Done:** personal data backed up to `%USERPROFILE%\cv-studio-backups\2026-11-25-before-phase-0`; pending code committed; `agent/inventory/` and `agent/resumes/` untracked and git-ignored (files kept on disk).
 - **Merged into `phase-0`:** `phase-0-data` (`make backup`, empty-state handling when no personal data exists, docs) and `phase-0-ci` (ESLint, Prettier config not yet applied, GitHub Actions), each after review and fixes; plus a Job Hub fix limiting preview operations to the `comeet` and `resume` sources.
 - **Verified on a clean checkout of `phase-0`:** all 13 checks pass (CV Preview lint, build, 47 node tests, 66 Playwright tests; Telegram lint and 133 tests; launcher and backup tests; Job Hub 104 tests, ruff, fixture demo). The GitHub workflow has not run yet.
-- **Next action:** user approval of phase 0. Then update `main` with `git branch -f main phase-0` while `phase-0` is checked out (a checkout or merge that moves from a commit tracking the personal data to one that doesn't deletes those files from disk), remove the phase-0 worktrees, and start phase 1.
+- **Caution:** never check out or merge a commit from before `adbff8f` and then return to `main`: moving from a commit that tracks `agent/inventory/` or `agent/resumes/` to one that doesn't deletes those files from disk. Run `make backup` first if needed.
 - **Follow-ups:** one-time Prettier reformat when no parallel work is open (`.prettierignore` skips `agent/` and `job-hub/`); `ruff format` changes 2 files; on Windows, `hc run` scripts need Git's `/usr/bin` first on PATH or `bash` resolves to WSL.
 - **Pending decisions (ask the user; don't guess):**
   1. Scope text in `.claude/commands/cv-studio-dev.md` and its OpenCode twin still says the runtime is "OpenCode-only" and forbids extra model API integration. It stays authoritative until the ADRs in §5 are written.
