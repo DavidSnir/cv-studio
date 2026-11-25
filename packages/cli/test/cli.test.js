@@ -304,7 +304,9 @@ test('YAML 1.1 timestamps stay text; numeric dates, block strings and nulls impo
 
   fs.writeFileSync(
     path.join(dir, 'projects.yaml'),
-    fs.readFileSync(path.join(dir, 'projects.yaml'), 'utf8').replace(/ {2}last_confirmed: .*\n/, ''),
+    fs
+      .readFileSync(path.join(dir, 'projects.yaml'), 'utf8')
+      .replace(/ {2}last_confirmed: .*\n/, ''),
   );
   const ok = await cvs(data, 'memory', 'import', dir, '--commit');
   assert.equal(ok.code, 0, ok.out);
