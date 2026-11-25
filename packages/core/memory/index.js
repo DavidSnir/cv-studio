@@ -56,6 +56,7 @@ export function openMemory({ path: filePath, now = () => new Date() } = {}) {
     close: () => db.close(),
     snapshot: ({ includePrivate = true } = {}) =>
       guard(() => renderSnapshot(loadState(db), { includePrivate, now: now() })),
+    list: (opts) => guard(() => queries.list(loadState(db), opts)),
     get: (id) => guard(() => queries.get(db, id)),
     search: (text, opts) => guard(() => queries.search(loadState(db), text, opts)),
     evidence: (skillIdOrName) => guard(() => queries.evidence(loadState(db), skillIdOrName)),
