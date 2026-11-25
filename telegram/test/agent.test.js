@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  agentPermissions, buildContinuationPrompt, buildDraftPrompt, buildRevisionPrompt, createAgentService,
+  agentPermissions, memoryReadTools, buildContinuationPrompt, buildDraftPrompt, buildRevisionPrompt, createAgentService,
   finalText, statusLabel,
 } from '../src/agent.js';
 
@@ -9,7 +9,15 @@ test('agent permissions deny first and allow only the generation surface', () =>
   assert.deepEqual(agentPermissions[0], { action: '*', resource: '*', effect: 'deny' });
   assert.deepEqual(agentPermissions[1], { action: 'external_directory', resource: '*', effect: 'deny' });
   assert.equal(agentPermissions.some((item) => item.action === 'read' && item.resource === '*' && item.effect === 'allow'), false);
-  assert.ok(agentPermissions.some((item) => item.action === 'read' && item.resource === 'inventory/*' && item.effect === 'allow'));
+  assert.equal(agentPermissions.some((item) => item.action === 'read' && item.resource.startsWith('inventory')), false);
+  for (const action of memoryReadTools) {
+    assert.ok(agentPermissions.some((item) => item.action === action && item.effect === 'allow'), action);
+  }
+  for (const tool of ['propose', 'commit', 'discard', 'history']) {
+    const action = `cv_memory_memory_${tool}`;
+    const last = agentPermissions.findLast((item) => item.action === action || item.action === '*');
+    assert.equal(last.effect, 'deny', action);
+  }
   assert.ok(agentPermissions.some((item) => item.action === 'edit' && item.resource === 'resumes/*' && item.effect === 'allow'));
   assert.ok(agentPermissions.some((item) => item.action === 'skill' && item.resource === 'cv-studio-run' && item.effect === 'allow'));
   for (const denied of ['.env', '.env.*', '*.env', '*.env.*', '**/.env', '**/.env.*']) {
@@ -25,10 +33,10 @@ test('read rules allow runtime files, not sibling packages or environment files'
     const expression = new RegExp(`^${rule.resource.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`, 'i');
     return ['*', 'read'].includes(rule.action) && expression.test(path) ? rule.effect : result;
   }, 'ask');
-  for (const path of ['inventory/profile.yaml', 'docs/data-model.md', '.opencode/skills/cv-studio-run/SKILL.md', 'resumes/synthetic/v1/resume.md']) {
+  for (const path of ['docs/data-model.md', '.opencode/skills/cv-studio-run/SKILL.md', 'resumes/synthetic/v1/resume.md']) {
     assert.equal(effect(path), 'allow', path);
   }
-  for (const path of ['../telegram/.local/application-profile.json', '../job-hub/.env', 'inventory/.env', 'docs/local.env', '../README.md']) {
+  for (const path of ['inventory/profile.yaml', '../telegram/.local/application-profile.json', '../job-hub/.env', 'inventory/.env', 'docs/local.env', '../README.md']) {
     assert.equal(effect(path), 'deny', path);
   }
 });
@@ -37,7 +45,7 @@ test('continuation prompts preserve the target and generation restrictions', () 
   const prompt = buildContinuationPrompt({ targetDirectory: 'resumes/acme/v1', reply: 'Use the recorded project.' });
   assert.match(prompt, /Target directory: resumes\/acme\/v1/);
   assert.match(prompt, /Use the recorded project/);
-  assert.match(prompt, /do not modify it/);
+  assert.match(prompt, /never change memory and never read inventory/);
 });
 
 test('buildDraftPrompt includes bounded vacancy data and resists tag injection', () => {

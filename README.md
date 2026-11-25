@@ -1,6 +1,6 @@
 # CV Studio
 
-A file-based resume workflow. Rich, linked YAML career facts and a job description supplied in chat become a tailored English entry-level resume for Israel, plus a gap report.
+A local resume workflow. Rich, linked career facts in a local memory database and a job description supplied in chat become a tailored English entry-level resume for Israel, plus a gap report.
 
 The resume agent runs in OpenCode. An optional, separate [CV Preview app](cv-preview/README.md) provides a local Markdown editor, live HTML preview, and browser or command-line PDF export. An optional [Telegram bot](telegram/README.md) adds scheduled job digests, interactive browsing, resume drafting through OpenCode, and reviewed Comeet applications.
 
@@ -13,11 +13,12 @@ Open the appropriate directory in your AI coding tool. Parent instructions remai
 
 ## Local setup
 
-Prerequisites: Node.js 22.12+ for CV Preview, Node.js 22.14+ for the Telegram bot, Python 3.12+ for Job Hub, and an installed Edge or Chrome for PDF export and browser checks. Run each command block below from the project root.
+Prerequisites: Node.js 22.14+ (career memory, CV Preview, and the Telegram bot), Python 3.12+ for Job Hub, and an installed Edge or Chrome for PDF export and browser checks. Run each command block below from the project root.
 
-Install CV Preview's dependencies:
+Install the root packages (career memory, the `cvs` CLI, and the memory server OpenCode starts from `agent/`), then CV Preview's dependencies:
 
 ```powershell
+npm install
 cd cv-preview
 npm install
 ```
@@ -128,7 +129,7 @@ opencode
 
 Then ask:
 
-> Help me build my career inventory. Interview me and propose YAML updates for approval.
+> Help me build my career inventory. Interview me and propose memory updates for approval.
 
 Once facts are recorded:
 
@@ -149,7 +150,7 @@ npm run dev
 
 Open the printed local URL and click **Open Markdown** to browse `agent/resumes/` by default (or **Browse other files** for a file elsewhere). Edit a selected `resume.md` alongside a styled A4 preview. **Save** (Ctrl+S / Cmd+S) writes back to that document; **Download .md** saves a separate copy. Saving explicitly edits the selected version in place; it does not create a new version or update the inventory or other artifacts. **Export PDF** opens the browser's print dialog; choose **Save as PDF**. See [setup, privacy, and printing notes](cv-preview/README.md).
 
-Switch to the **Inventory graph** tab to explore your inventory as category-colored dots connected by `related_ids` and `evidence_ids`. The Obsidian-style graph moves dynamically: drag dots and their neighbors react. Search, zoom, pan, and click entries to inspect their facts. This local view is read-only; switching back to **CV editor** preserves your unsaved edits. See [graph controls and privacy](cv-preview/README.md#inventory-graph).
+Switch to the **Inventory graph** tab to explore your career memory (`data/memory.sqlite3`) as category-colored dots connected by typed links; without a memory database it falls back to the `agent/inventory/` YAML. The Obsidian-style graph moves dynamically: drag dots and their neighbors react. Search, zoom, pan, and click entries to inspect their facts. Edits go through a review dialog and are saved only when you click **Approve**; switching back to **CV editor** preserves your unsaved edits. See [graph controls and privacy](cv-preview/README.md#inventory-graph).
 
 ### Export from the CLI or an agent
 

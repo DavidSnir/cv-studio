@@ -17,7 +17,7 @@ or the file given with `--db`. Exit codes: `0` ok, `1` errors, `2` usage.
 
 ## `memory import`
 
-Reads the YAML inventory described in `agent/docs/data-model.md` and maps it into memory. The
+Reads a YAML inventory in the pre-import format (the `agent/inventory/` archive; the format is the mapping table below, and the old `agent/docs/data-model.md` in git history before 2026-11-25) and maps it into memory. The
 YAML is only read.
 
 **The default is a dry run.** The mapping is proposed against the database, a report is printed,

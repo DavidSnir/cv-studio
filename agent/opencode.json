@@ -1,0 +1,16 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "cv_memory": {
+        "type": "local",
+        "command": ["node", "../packages/memory-mcp/bin.js"],
+        "codemode": false,
+        "environment": { "CV_STUDIO_ACTOR": "opencode" }
+      }
+    }
+  },
+  "permissions": [
+    { "action": "cv_memory_memory_commit", "resource": "*", "effect": "ask" }
+  ]
+}
