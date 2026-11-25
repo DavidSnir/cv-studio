@@ -18,3 +18,7 @@ cv-preview/test-results/
 .env
 .env.*
 !.env.example
+
+# Personal career data (inventory, generated resumes): kept local, backed up separately
+/agent/inventory/
+/agent/resumes/
