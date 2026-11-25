@@ -1,11 +1,17 @@
 const vacancyLimit = 60_000;
 
+export const memoryReadTools = ['snapshot', 'get', 'search', 'evidence']
+  .map((tool) => `cv_memory_memory_${tool}`);
+const memoryWriteTools = ['propose', 'commit', 'discard', 'history'].map((tool) => `cv_memory_memory_${tool}`);
+
 // Last matching rule wins. Everything is denied first, then the few actions this
 // workflow needs are allowed. The bot itself exports PDFs and submits applications.
 export const agentPermissions = [
   { action: '*', resource: '*', effect: 'deny' },
   { action: 'external_directory', resource: '*', effect: 'deny' },
-  ...['AGENTS.md', 'README.md', 'inventory', 'inventory/*', 'docs', 'docs/*',
+  // Career memory is read through the read-only cv_memory tools (agent/opencode.json); the
+  // inventory YAML is a stale archive, so it is not readable here.
+  ...['AGENTS.md', 'README.md', 'docs', 'docs/*',
     'resumes', 'resumes/*', '.opencode/skills/cv-studio-run', '.opencode/skills/cv-studio-run/*']
     .map((resource) => ({ action: 'read', resource, effect: 'allow' })),
   { action: 'read', resource: '.env', effect: 'deny' },
@@ -19,6 +25,8 @@ export const agentPermissions = [
   { action: 'edit', resource: 'resumes/*', effect: 'allow' },
   { action: 'edit', resource: 'resumes/**', effect: 'allow' },
   { action: 'skill', resource: 'cv-studio-run', effect: 'allow' },
+  ...memoryReadTools.map((action) => ({ action, resource: '*', effect: 'allow' })),
+  ...memoryWriteTools.map((action) => ({ action, resource: '*', effect: 'deny' })),
 ];
 
 function neutralize(value) {
@@ -46,7 +54,7 @@ function vacancyBlock({ company, role, postingUrl, description, requirements }) 
 
 const rules = [
   'Use the cv-studio-run skill\'s Generate/revise branch.',
-  'Read the inventory under inventory/ but do not modify it.',
+  'Read career memory with the memory_snapshot tool (and memory_get, memory_search, memory_evidence); never change memory and never read inventory/.',
   'Save exactly two files in the target directory: resume.md and gaps.md.',
   'Do not export a PDF; the bot does that after the turn.',
   'Do not save the vacancy, chat, or any extra artifact.',

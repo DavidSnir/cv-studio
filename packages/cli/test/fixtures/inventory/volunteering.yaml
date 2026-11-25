@@ -1,0 +1,13 @@
+- id: volunteering-example-library
+  title: Reading Helper
+  organization: Example Public Library
+  start_date: "2016"
+  end_date: "2017"
+  context: Weekend reading sessions for children.
+  contributions:
+    - Led a weekly reading circle of about 8 children.
+  outcomes:
+    - value: 8
+      unit: children
+      scope: weekly circle
+      text: Circle averaged ~8 children per week.

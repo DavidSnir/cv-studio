@@ -1,0 +1,30 @@
+.memory-editor { padding: 18px 24px; border-bottom: 1px solid var(--border); font-size: 12px; line-height: 1.6; }
+.memory-editor[hidden], #memory-editor-controls[hidden], .memory-form[hidden], .memory-warnings[hidden], .memory-error[hidden] { display: none; }
+.memory-editor h3 { font: 20px/1.3 Georgia, serif; margin: 0 0 4px; }
+.memory-editor h3:focus { outline: none; }
+.memory-editor h4 { margin: 18px 0 6px; font-size: 12px; }
+.memory-note { color: var(--muted); margin: 0 0 12px; }
+#memory-message { margin: 8px 0 0; color: #255a50; }
+.memory-toolbar, .memory-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 8px; }
+.memory-small { padding: 4px 9px; font-size: 11px; }
+.memory-list { list-style: none; padding: 0; margin: 4px 0 8px; }
+.memory-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 4px 0; border-bottom: 1px solid var(--border); }
+.memory-list li > span { flex: 1 1 100%; overflow-wrap: anywhere; }
+.memory-form { display: grid; gap: 10px; max-width: 520px; margin-top: 14px; padding: 14px 16px; border: 1px solid #cdd4ca; border-radius: 8px; background: #f7f8f3; }
+.memory-form h4 { margin: 0; font-size: 14px; }
+.memory-field { display: grid; gap: 3px; }
+.memory-field label { font-weight: 600; }
+.memory-field.is-checkbox { display: flex; align-items: center; gap: 8px; }
+.memory-field input:not([type="checkbox"]), .memory-field select, .memory-field textarea { border: 1px solid #cdd4ca; border-radius: 5px; padding: 8px; font: inherit; color: inherit; background: white; min-width: 0; }
+.memory-field input[readonly] { background: #eceee8; }
+.memory-field small { color: var(--muted); }
+.memory-error { color: #8a2f2f; }
+.memory-error p { margin: 2px 0; overflow-wrap: anywhere; }
+.memory-confirm { width: min(720px, calc(100% - 32px)); max-height: calc(100% - 32px); padding: 22px 24px; border: 1px solid #cdd4ca; border-radius: 12px; background: #fcfcf9; color: #253c3b; box-shadow: 0 24px 80px #183b3529; font-size: 13px; }
+.memory-confirm::backdrop { background: #193b354d; backdrop-filter: blur(3px); }
+.memory-confirm h2 { margin: 0 0 6px; font: 22px/1.3 Georgia, serif; }
+.memory-confirm h3 { margin: 12px 0 4px; font-size: 12px; }
+.memory-confirm p { color: var(--muted); }
+#memory-diff { max-height: 45vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border: 1px solid var(--border); border-radius: 6px; background: #f3f5ef; font: 12px/1.6 Consolas, monospace; }
+.memory-warnings { color: #86551e; }
+@media print { .memory-confirm, .memory-editor { display: none !important; } }

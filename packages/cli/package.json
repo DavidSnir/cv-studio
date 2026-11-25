@@ -1,0 +1,19 @@
+{
+  "name": "@cv-studio/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "cvs": "./bin/cvs.js"
+  },
+  "engines": {
+    "node": ">=22.14.0"
+  },
+  "scripts": {
+    "test": "node --test --disable-warning=ExperimentalWarning test/*.test.js"
+  },
+  "dependencies": {
+    "@cv-studio/core": "*",
+    "yaml": "^2.8.0"
+  }
+}

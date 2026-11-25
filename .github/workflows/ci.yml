@@ -27,7 +27,12 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: cv-preview/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            cv-preview/package-lock.json
+      # @cv-studio/core (linked from ../packages/core) resolves zod from the repo-root node_modules.
+      - run: npm ci
+        working-directory: .
       - run: npm ci
       - run: npm run lint
       - run: npm run build
@@ -85,3 +90,16 @@ jobs:
         with:
           node-version: '22'
       - run: node --test scripts/studio.test.mjs
+
+  packages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
