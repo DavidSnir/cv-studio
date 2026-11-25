@@ -17,13 +17,19 @@ const { data, usage, meta } = await engine.complete({ system, prompt, schema, na
 - `prompt`: string. Step input. Untrusted content (vacancy text, memory values) is already fenced by
   the caller; the engine does not interpret it.
 - `schema`: a zod schema. `data` is the parsed reply **after** `schema.parse`, never raw model text.
-- `name`: short step label (`requirements`, `evidence`, `draft`, `rubric`, …) used in errors and logs.
-- `signal`: optional `AbortSignal`; abort interrupts the call and throws `EngineError('aborted')`.
-- `usage`: `{ attempts, elapsedMs }` plus token counts when OpenCode reports them (else omitted).
+- `name`: short step label (`requirements`, `evidence`, `draft`, `rubric`, …); set as `details.step` on every
+  `EngineError` and included in log records.
+- `signal`: optional `AbortSignal`; abort throws `EngineError('aborted')`. The session transport also interrupts
+  the session; `generate.text` takes no signal, so that HTTP call keeps running in the background until it ends.
+- `usage`: `{ attempts, elapsedMs }`. Token counts are not reported: assistant messages carry none
+  (observed on v2.4.1); revisit if a later client exposes them per call.
 - `meta`: `{ engine: 'opencode'|'fake', model: '<provider>/<id>[#variant]'|null, transport }`. The
   pipeline records `meta.model` with each resume version.
 
 `engine.describe()` returns `meta` without calling a model.
+
+`logger` (optional) receives `logger.info({ event, step, ok, code, attempts, elapsedMs, engine, model, transport })`
+once per `complete()` call: metadata only, never prompts or replies.
 
 ## Reply handling (both engines run the same code path after the raw text is obtained)
 
@@ -66,14 +72,18 @@ const { data, usage, meta } = await engine.complete({ system, prompt, schema, na
 | `invalid_output` | no JSON object or schema still invalid after repairs |
 | `model_error` | any other failed turn |
 
-Error messages are short and fixed per code; provider response bodies are not copied into them.
+Error messages are short and fixed per code; provider response bodies are not copied into them. Zod
+issues sent back in repairs or kept in `details.issues` carry paths and messages only (an unrecognized-key
+issue says "Unrecognized keys." without naming them), never model-supplied values.
 
 ## `fake` engine
 
 `createFakeEngine({ replies })`: `replies` is a function `({ name, system, prompt, attempt }) =>
 string` or an object `{ [name]: string | string[] }` (an array gives successive attempts). Raw
 replies go through the same extraction, validation and repair loop, so invalid fixtures exercise
-repairs. `meta.engine` is `'fake'`, `meta.model` is `null`. No network, deterministic.
+repairs; it accepts `maxRepairs` like the real engine. A missing reply for a step is a fixture bug and
+throws a plain `Error` (not `EngineError`). `meta.engine` is `'fake'`, `meta.model` is `null`. No network,
+deterministic.
 
 ## Out of scope
 
