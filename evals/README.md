@@ -112,7 +112,7 @@ integer 1–5 with a one-sentence reason, through `engine.complete` with a zod s
   "opencode_version": "2.4.1",
   "model": "opencode/…",
   "vacancies": [
-    { "id": "…", "status": "ok" | "failed" | "quota" | "timeout", "elapsed_ms": 0,
+    { "id": "…", "status": "ok" | "failed" | "quota" | "timeout" | "auth" | "interrupted" | "unavailable" | "no_memory", "elapsed_ms": 0,
       "checks": [ /* GradeResult.checks */ ], "rubric": { /* RubricResult */ }, "pages": 1,
       "steps": { /* engine-check only: { requirements: { valid, attempts } , … } */ } }
   ],
@@ -122,4 +122,6 @@ integer 1–5 with a one-sentence reason, through `engine.complete` with a zod s
 ```
 
 A run that stops on `quota` records what finished and is resumable (`--only <ids>`), so free-model
-limits do not lose work.
+limits do not lose work. A stopped run is a partial result: the vacancy that stopped it keeps its
+non-`ok` status and the later ones are absent, so `summary.completed` < `summary.total`. `no_memory` marks
+a draft that never called `memory_snapshot` (invalid, not graded); a `rubric_error` field marks a failed rubric.
