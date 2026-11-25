@@ -58,6 +58,7 @@ export function initMemoryEditor() {
   let opener = null;
   let proposal = null;
   let busy = false;
+  let keepMessage = false; // the reload after a save must not clear its "Saved" message
 
   const nodes = () => data?.nodes ?? [];
   const labelOf = (id) => nodes().find((node) => node.id === id)?.label || id;
@@ -107,6 +108,7 @@ export function initMemoryEditor() {
       dialog.close();
       form.hidden = true;
       message.textContent = `Saved ${result.changeIds.length} change${result.changeIds.length === 1 ? '' : 's'} to memory.`;
+      keepMessage = true;
       window.dispatchEvent(new CustomEvent('inventory:reload', { detail: { select: selected } }));
       restoreFocus();
     } catch (error) {
@@ -369,7 +371,8 @@ export function initMemoryEditor() {
   window.addEventListener('inventory:loaded', ({ detail }) => {
     data = detail.data;
     detailRequest += 1;
-    message.textContent = '';
+    if (!keepMessage) message.textContent = '';
+    keepMessage = false;
     form.hidden = true;
     section.hidden = !data;
     if (!data) return;

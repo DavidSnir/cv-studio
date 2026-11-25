@@ -4,7 +4,8 @@ import { openMemory } from '@cv-studio/core/memory';
 import { memoryDataDir } from './memory-e2e-dirs.js';
 import { seedMemory } from './memory-fixture.js';
 
-// These tests share one dev server and one synthetic database, so they run one at a time.
+// These tests share one dev server and one synthetic database, which each test deletes and reseeds,
+// so they run one at a time (other spec files use a different server and are unaffected).
 test.describe.configure({ mode: 'serial' });
 test.use({ baseURL: 'http://127.0.0.1:4174' });
 
