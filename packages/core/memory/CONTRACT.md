@@ -13,6 +13,11 @@ const memory = openMemory({ path })  // ':memory:' allowed; creates/migrates; WA
 memory.close()
 ```
 
+`openMemory({ path, readOnly: true })` opens an existing file for reading only: it never creates,
+migrates or writes the file. A missing or empty file throws `not_found`, an older schema
+`schema_outdated`, and `propose`/`commit`/`discard` throw `read_only`. Use it for every read
+path (UI GET routes, `cvs memory snapshot`).
+
 `openMemory` runs pending migrations inside a transaction. Before migrating an existing non-empty
 file whose `user_version` is behind, it copies the file to `<name>.bak-v<old>-<timestamp>`.
 The database driver is `node:sqlite` (`DatabaseSync`). No other module opens the file.
