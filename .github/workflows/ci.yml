@@ -51,7 +51,12 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: telegram/package-lock.json
+          cache-dependency-path: |
+            telegram/package-lock.json
+            cv-preview/package-lock.json
+      # The bot imports CV Preview's application modules, which need its packages (Playwright).
+      - run: npm ci
+        working-directory: cv-preview
       - run: npm ci
       - run: npm run lint
       - run: npm test
