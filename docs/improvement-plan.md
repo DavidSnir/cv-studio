@@ -4,7 +4,7 @@
 
 Update this section at every phase boundary and whenever a pending decision is resolved.
 
-- **Phase:** 1 (memory in SQLite) **in progress** on branch `phase-1`; plan approved 2026-11-25. Phase 0 done (CI green on `main`; backup in `%USERPROFILE%\cv-studio-backups\2026-11-25-before-phase-0`).
+- **Phase:** 1 (memory in SQLite) **done**, approved and merged into `main` 2026-11-25 (`9dbb44a`); GitHub Actions green (5 jobs). Next: phase 2 (evals + engine); first decide the engine scope change in §5, then plan its tasks and get the user's approval. The guided memory pass (typed links, `personal` flags, estimates) is a runtime session with the user, any time.
 - **Phase 1 tasks:**
   - Step 0 (lead) **done**: ADR `docs/adr/001-memory-in-sqlite.md`; scope text in the dev command twins and `AGENTS.md`; root npm workspaces (`packages/*` only); `packages/core` skeleton; API contract `packages/core/memory/CONTRACT.md`; `packages` CI job; `/data/` git-ignored.
   - Wave A **merged**: T1 `packages/core/memory`, reviewed and fixed; lead added `list()` and `openMemory({ readOnly: true })`.
