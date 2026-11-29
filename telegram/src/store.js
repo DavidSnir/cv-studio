@@ -295,9 +295,12 @@ export function openStore(path, { studioPath = null, logger = console } = {}) {
         .run(now, 'The bot stopped before this agent turn finished.').changes;
       report.applications = db.prepare(`UPDATE applications SET state='needs_check',message=?,updated_at=?
         WHERE state='applying'`).run('The bot stopped during application submission. Verify the attempt with the employer; do not resubmit.', now).changes;
+      // A change request the bot is still waiting for survives; approvals never do.
+      let waiting = 0;
+      try { waiting = JSON.parse(setting.get('flow:pendingRevision')?.value ?? 'null')?.value?.appId ?? 0; } catch {}
       report.applications += db.prepare(`UPDATE applications SET state='pdf_ready',message=?,updated_at=?
-        WHERE state IN ('approved','awaiting_profile','revision_requested')`)
-        .run('The bot restarted before submission. Approve the PDF again to apply.', now).changes;
+        WHERE state IN ('approved','awaiting_profile','revision_requested') AND NOT (state='revision_requested' AND id=?)`)
+        .run('The bot restarted before submission. Approve the PDF again to apply.', now, waiting).changes;
       report.applications += db.prepare(`UPDATE applications SET state='drafting_failed',message=?,updated_at=?
         WHERE state='drafting'`).run('The bot restarted before this draft finished. Use Draft a Resume for a new version.', now).changes;
       share(db.prepare('SELECT * FROM applications').all());
