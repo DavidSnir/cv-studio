@@ -324,3 +324,27 @@ test('with a migrated database an attempt blocks from either the file or the row
   assert.equal((await createAttemptStore(join(dir, 'files')).find(late.key)).state, 'submitted');
   await assert.rejects(createAttemptStore(join(dir, 'broken'), { studioPath }).find(key), /unavailable/);
 });
+
+test('stopping during a submission waits for the confirmation to be recorded', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'cv-shutdown-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  let confirm;
+  const saved = [];
+  const store = { find: async () => null, save: async (record) => { saved.push(record.state); } };
+  const open = async (_posting, { beforeSend }) => ({
+    company: 'Fictional', title: 'Role', schema,
+    submit: async () => { await beforeSend(); await new Promise((resolve) => { confirm = resolve; }); return { state: 'submitted' }; },
+    status: async () => ({ state: 'submitted' }), close: async () => {},
+  });
+  const service = createApplicationService(dir, { open, store });
+  const { session } = await service.run('start', { url: postingURL });
+  const pdf = { name: 'cv.pdf', base64: Buffer.from('%PDF-1.7\ntest\n%%EOF').toString('base64') };
+  const submitting = service.run('submit', { id: session.id, submission_approved: true, pdf,
+    answers: { f0: 'A', f1: 'a@example.com', f2: '+10000000000', f4: 'f4', f6: false } });
+  await Promise.race([submitting.then(() => assert.fail("submitted too early")), (async () => { for (let i = 0; !confirm && i < 400; i += 1) await new Promise((resolve) => setTimeout(resolve, 5)); })()]);
+  assert.ok(confirm, 'the submission started');
+  const stopping = service.shutdown();
+  confirm();
+  await Promise.all([submitting, stopping]);
+  assert.deepEqual(saved, ['unknown', 'submitted']);
+});

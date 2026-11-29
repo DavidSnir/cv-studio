@@ -49,7 +49,7 @@ async function api(route, payload) {
     cache: 'no-store', credentials: 'same-origin',
     headers: { 'X-CV-Studio': 'job-search', ...(payload === undefined ? {} : { 'Content-Type': 'application/json' }) },
     ...(payload === undefined ? {} : { body: JSON.stringify(payload) }) });
-  if (!response.headers.get('content-type')?.includes('application/json')) throw new Error('Job search requires the local npm run dev or npm run preview server.');
+  if (!response.headers.get('content-type')?.includes('application/json')) throw new Error('Job search requires the local CV Studio server (make on).');
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || 'Job search could not complete this request.');
   return result;
@@ -351,11 +351,13 @@ export function initJobSearch() {
       select('#job-backend').textContent = 'Backend setup needed';
       status.textContent = `${error.message} CV editing remains available.`;
     } finally { loading = false; reload.disabled = false; buttons(); }
+    // A reloaded page picks up a search that is still running, before anything else can start one.
+    const run = await api('/run').then((data) => data.run, () => null);
+    const following = run?.state === 'running' && !searching
+      ? follow(async () => run, 'your keywords', 'A search is still running.') : null;
     try { tracker = await api('/tracker'); } catch { /* tracker stays empty until the backend is available */ }
     if (mode === 'saved') await loadSaved();
-    // A reloaded page picks up a search that is still running.
-    const run = await api('/run').then((data) => data.run, () => null);
-    if (run?.state === 'running' && !searching) await follow(async () => run, 'your keywords', 'A search is still running.');
+    await following;
   }
 
   discoveryForm.elements.max_requests.addEventListener('input', () => {

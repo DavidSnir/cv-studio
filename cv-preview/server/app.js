@@ -39,7 +39,7 @@ export function studioHandlers({ studioPath = resolveStudioPath() } = {}) {
     health: () => ({ memory: memoryExists(resolveMemoryPath()), applications: studioExists(studioPath), job_search: existsSync(python) }),
     async close() {
       search.close();
-      await applications.close();
+      await applications.shutdown();
     },
   };
 }

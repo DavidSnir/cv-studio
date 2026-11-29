@@ -236,7 +236,7 @@ export function createApplyService({
     }
   }
 
-  return { start, submit, checkStatus, close: () => applicationService.close() };
+  return { start, submit, checkStatus, close: () => (applicationService.shutdown ?? applicationService.close)() };
 }
 
 export function manualLink(job) {

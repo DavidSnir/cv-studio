@@ -124,18 +124,26 @@ export function createApplicationService(directory, { open = openComeetForm, stu
     if (current) await current.form.close().catch(() => {});
   }
   async function refresh() {
-    if (!session || terminal.has(session.state)) return;
-    const result = await session.form.status();
-    session.state = result.state;
-    session.message = result.message;
-    if (session.sent && session.state === 'submitted') {
-      await store.save({ key: session.key, url: session.posting.url, id: session.id, state: 'submitted', at: new Date().toISOString() });
-      await session.form.close().catch(() => {});
+    const held = session;
+    if (!held || terminal.has(held.state)) return;
+    const result = await held.form.status();
+    held.state = result.state;
+    held.message = result.message;
+    if (held.sent && held.state === 'submitted') {
+      await store.save({ key: held.key, url: held.posting.url, id: held.id, state: 'submitted', at: new Date().toISOString() });
+      await held.form.close().catch(() => {});
     }
-    if (session.state === 'validation_failed') await session.form.close().catch(() => {});
+    if (held.state === 'validation_failed') await held.form.close().catch(() => {});
+  }
+  // For stopping the server: give a running submission time to be confirmed and recorded first.
+  async function shutdown(patience = 15_000) {
+    const deadline = Date.now() + patience;
+    while (busy && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 100));
+    await close();
   }
   return {
     close,
+    shutdown,
     async run(operation, payload) {
       if (busy) throw fail(409, 'An application operation is running. Wait; nothing will be retried automatically.');
       busy = true;
@@ -163,21 +171,22 @@ export function createApplicationService(directory, { open = openComeetForm, stu
         if (operation !== 'submit') throw fail(404, 'Unknown application operation.');
         if (payload.submission_approved !== true) throw fail(400, 'Explicitly approve the reviewed answers, PDF upload, and application submission.');
         if (session.state !== 'ready') throw fail(409, 'This application was already authorized. Check its status; do not submit it again.');
-        const pdf = validateApplication(session.form.schema, payload.answers, payload.pdf);
-        session.state = 'submitting';
+        const held = session;
+        const pdf = validateApplication(held.form.schema, payload.answers, payload.pdf);
+        held.state = 'submitting';
         try {
-          const result = await session.form.submit(payload.answers, pdf);
-          session.state = result.state; session.message = result.message;
+          const result = await held.form.submit(payload.answers, pdf);
+          held.state = result.state; held.message = result.message;
           // Persist confirmation before exposing it, even when the first status was already terminal.
-          if (session.state === 'submitted' && session.sent) {
-            await store.save({ key: session.key, url: session.posting.url, id: session.id, state: 'submitted', at: new Date().toISOString() });
-            await session.form.close().catch(() => {});
-          } else if (session.state === 'validation_failed') await session.form.close().catch(() => {});
+          if (held.state === 'submitted' && held.sent) {
+            await store.save({ key: held.key, url: held.posting.url, id: held.id, state: 'submitted', at: new Date().toISOString() });
+            await held.form.close().catch(() => {});
+          } else if (held.state === 'validation_failed') await held.form.close().catch(() => {});
           else await refresh();
         } catch {
-          session.state = session.sent ? 'unknown' : 'validation_failed';
-          session.message = session.sent ? 'The outcome is unknown. Do not resubmit; verify directly with the employer.' : 'The form changed, failed validation, or could not be completed. Close it and review the posting manually.';
-          if (!session.sent) await session.form.close().catch(() => {});
+          held.state = held.sent ? 'unknown' : 'validation_failed';
+          held.message = held.sent ? 'The outcome is unknown. Do not resubmit; verify directly with the employer.' : 'The form changed, failed validation, or could not be completed. Close it and review the posting manually.';
+          if (!held.sent) await held.form.close().catch(() => {});
         } finally { pdf.buffer.fill(0); }
         return { session: publicSession() };
       } finally { busy = false; }
@@ -250,7 +259,7 @@ export function jobApplicationPlugin(directory, { studioPath = null } = {}) {
   function configure(server) {
     const service = createApplicationService(directory, { studioPath });
     server.middlewares.use(createApplicationLibrary(directory, { service }));
-    server.httpServer?.once('close', () => service.close());
+    server.httpServer?.once('close', () => service.shutdown());
   }
   return { name: 'local-job-application', configureServer: configure, configurePreviewServer: configure };
 }
