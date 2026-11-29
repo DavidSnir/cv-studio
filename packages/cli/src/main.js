@@ -2,6 +2,7 @@
 
 import { MemoryError } from '@cv-studio/core/memory';
 import { exportCommand } from './commands/export.js';
+import { appsImportCommand } from './commands/apps.js';
 import { generateCommand } from './commands/generate.js';
 import { historyCommand } from './commands/history.js';
 import { importCommand } from './commands/import.js';
@@ -12,6 +13,7 @@ const TOP_HELP = `cvs: CV Studio command line
 
 Usage: cvs memory <command> [options]
        cvs generate <vacancy file> [options]
+       cvs apps import [--commit]
 
 Commands:
   memory import <dir>   Map a YAML inventory into memory (dry run unless --commit)
@@ -45,6 +47,15 @@ export async function run(argv, io) {
         return 0;
       }
       return await generateCommand.run(parsed, io);
+    }
+    if (group === 'apps') {
+      if (name !== 'import') throw new UsageError('Use "cvs apps import".');
+      const parsed = parse(appsImportCommand.spec, rest);
+      if (parsed.values.help) {
+        io.out(appsImportCommand.spec.help);
+        return 0;
+      }
+      return appsImportCommand.run(parsed, io);
     }
     if (group !== 'memory') throw new UsageError(`Unknown command "${group}".`);
     if (name === undefined || name === '--help' || name === '-h') {
