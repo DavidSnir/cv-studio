@@ -326,3 +326,12 @@ def test_rename_changes_resume_title_and_tracker_snapshot_only_for_resume_jobs(d
             dispatch("rename", {"identity": key, "title": bad}, settings)
     with pytest.raises(PreviewError, match="company"):
         dispatch("rename", {"identity": key, "title": "T", "company": "x" * 201}, settings)
+
+
+def test_progress_counts_the_newest_search_run(database):
+    settings = settings_for(database)
+    assert dispatch("progress", {}, settings) == {"results": 0, "jobs": 0}
+    run_id = database.begin_run("x")
+    result = database.raw_result(run_id, SearchResult("t", URL, "", "q", 1, 1), "job")
+    database.save_job(Job("comeet", "Role", URL), result)
+    assert dispatch("progress", {}, settings) == {"results": 1, "jobs": 1}

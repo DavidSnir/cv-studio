@@ -108,6 +108,16 @@ class Database:
         )
         self.connection.commit()
 
+    def progress(self):
+        """Counts of the newest search run: Google results seen and jobs extracted so far."""
+        row = self.connection.execute(
+            "SELECT (SELECT count(*) FROM search_results r WHERE r.run_id=s.id) AS results,"
+            "(SELECT count(DISTINCT d.identity) FROM job_discoveries d JOIN search_results r "
+            "ON r.id=d.result_id WHERE r.run_id=s.id) AS jobs "
+            "FROM search_runs s ORDER BY s.id DESC LIMIT 1"
+        ).fetchone()
+        return dict(row) if row else {"results": 0, "jobs": 0}
+
     def raw_result(self, run_id: int, result: SearchResult, classification: str):
         cursor = self.connection.execute(
             "INSERT INTO search_results"

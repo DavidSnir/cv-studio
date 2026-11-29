@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
@@ -90,7 +91,31 @@ async function readBody(request) {
 export function createJobSearchLibrary(directory, { run = createJobSearchRunner(directory) } = {}) {
   let mutating = false;
   let active = 0;
-  return async (request, response, next) => {
+  // A search outlives the request that started it; the page asks for its state until it ends.
+  let search = null;
+  let stopSearch = null;
+  const failure = (error) => ({ code: error.code || 'unavailable',
+    error: error.status ? error.message : 'Job search is temporarily unavailable. Reload saved jobs before retrying.' });
+  function startSearch(payload) {
+    const controller = new AbortController();
+    stopSearch = () => controller.abort();
+    const current = { id: randomUUID(), state: 'running', started_at: new Date().toISOString() };
+    search = current;
+    Promise.resolve()
+      .then(() => run('search', payload, { signal: controller.signal }))
+      .then((data) => Object.assign(current, { state: 'done', data }),
+        (error) => Object.assign(current, { state: 'failed', ...failure(error) }))
+      .finally(() => { mutating = false; stopSearch = null; });
+    return current;
+  }
+  async function searchState() {
+    if (!search) return { run: null };
+    if (search.state !== 'running') return { run: search };
+    // Progress is a courtesy: a failed read leaves the run as it is.
+    const progress = await run('progress', {}, {}).catch(() => null);
+    return { run: search.state === 'running' ? { ...search, progress } : search };
+  }
+  const library = async (request, response, next) => {
     const url = new URL(request.url, 'http://localhost');
     if (url.pathname !== prefix && !url.pathname.startsWith(`${prefix}/`)) return next();
     let counted = false;
@@ -125,6 +150,7 @@ export function createJobSearchLibrary(directory, { run = createJobSearchRunner(
       if (request.method === 'GET') {
         if (route === '/status' && !url.search) operation = 'status';
         else if (route === '/tracker' && !url.search) operation = 'tracker';
+        else if (route === '/run' && !url.search) operation = 'run';
         else if (route === '/saved') {
           const allowed = new Set(['query', 'company', 'location', 'seniority', 'sort', 'page', 'source']);
           if ([...url.searchParams.keys()].some((key) => !allowed.has(key)) || [...allowed].some((key) => url.searchParams.getAll(key).length > 1)) throw fail(400, 'filter', 'Unsupported saved-job filter.');
@@ -153,15 +179,21 @@ export function createJobSearchLibrary(directory, { run = createJobSearchRunner(
           mutating = ownsMutation = true;
         }
       }
+      if (operation === 'run') return send(200, await searchState());
+      if (operation === 'search') {
+        ownsMutation = false; // held until the run ends
+        return send(202, { run: startSearch(payload) });
+      }
       send(200, await run(operation, payload, { signal: controller.signal }));
     } catch (error) {
-      send(error.status || 500, { code: error.code || 'unavailable',
-        error: error.status ? error.message : 'Job search is temporarily unavailable. Reload saved jobs before retrying.' });
+      send(error.status || 500, failure(error));
     } finally {
       if (ownsMutation) mutating = false;
       if (counted) active -= 1;
     }
   };
+  library.close = () => stopSearch?.();
+  return library;
 }
 
 export function jobSearchPlugin(directory, { studioPath = null } = {}) {

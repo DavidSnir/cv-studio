@@ -31,6 +31,7 @@ PREVIEW_SOURCES = ("comeet", "resume")
 def validate(operation, payload):
     allowed = {
         "status": set(),
+        "progress": set(),
         "saved": {"query", "company", "location", "seniority", "sort", "page", "source"},
         "detail": {"identity"},
         "remove": {"identity", "removal_approved"},
@@ -141,6 +142,11 @@ def dispatch(operation, payload, settings):
     validate(operation, payload)
     if operation == "status":
         return {"has_api_key": bool(settings.api_key), "source": "comeet", "storage": "sqlite"}
+    if operation == "progress":
+        if not settings.database.exists():
+            return {"results": 0, "jobs": 0}
+        with closing(Database(settings.database)) as database:
+            return database.progress()
     if operation == "search" and not settings.api_key:
         raise PreviewError(
             503, "key_missing", "Set SERPER_API_KEY locally in job-hub/.env, then retry."

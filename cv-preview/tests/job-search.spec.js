@@ -15,6 +15,8 @@ const report = () => ({ jobs: [job], summary: { status: 'partial', google_result
   queries: [{ query: 'Junior DevOps site:comeet.com', pages_received: 1, stop_reason: 'result_limit_reached' }] },
   failures: [{ stage: 'extraction', code: 'posting_redirect_identity_changed', query: 'Junior DevOps site:comeet.com' }] });
 
+const finishedRun = (data) => ({ run: { id: 'run-1', state: 'done', data } });
+
 async function mockJobs(page) {
   const calls = [];
   const handlers = {};
@@ -29,7 +31,8 @@ async function mockJobs(page) {
     if (path === '/status') return route.fulfill({ json: { has_api_key: true, source: 'comeet', storage: 'sqlite' } });
     if (path === '/saved') return route.fulfill({ json: { jobs: removed ? [] : [job], total: removed ? 0 : 1, page: 1, page_size: 20 } });
     if (path.startsWith('/detail/')) return route.fulfill({ json: job });
-    if (path === '/search') return route.fulfill({ json: report() });
+    if (path === '/search') return route.fulfill({ status: 202, json: finishedRun(report()) });
+    if (path === '/run') return route.fulfill({ json: { run: null } });
     if (path === '/remove') { removed = true; return route.fulfill({ json: { removed: true, identity } }); }
     return route.fulfill({ status: 404, json: { error: 'Unavailable in fixture' } });
   });
@@ -217,7 +220,7 @@ test('a blocked empty search is partial and never presented as proof that no job
     const data = report(); data.jobs = []; data.summary.valid_jobs_extracted = 0;
     data.summary.new_jobs_added = 0; data.summary.google_results_retrieved = 0;
     data.failures = [{ stage: 'search', code: 'serper_rate_limited' }];
-    return route.fulfill({ json: data });
+    return route.fulfill({ status: 202, json: finishedRun(data) });
   };
   await page.goto('/'); await openJobs(page);
   await page.getByLabel('Job keywords', { exact: true }).fill('DevOps');
@@ -253,6 +256,21 @@ test('in-flight searches cannot be double submitted and failed requests never au
   await expect(page.locator('#job-search-status')).toContainText('Reload saved jobs before retrying');
   await expect(page.locator('#job-discover')).toBeEnabled();
   expect(hub.calls.filter((call) => call.method === 'POST')).toHaveLength(1);
+});
+
+test('a running search is polled with progress until it ends, and a reload picks it up again', async ({ page }) => {
+  const hub = await mockJobs(page);
+  let done = false;
+  const running = { id: 'run-2', state: 'running', progress: { results: 7, jobs: 3 } };
+  hub.handlers['/search'] = (route) => route.fulfill({ status: 202, json: { run: { id: 'run-2', state: 'running' } } });
+  hub.handlers['/run'] = (route) => route.fulfill({ json: { run: done ? { ...finishedRun(report()).run, id: 'run-2' } : running } });
+  await page.goto('/'); await openJobs(page);
+  await expect(page.locator('#job-search-status')).toContainText('So far: 7 results, 3 jobs extracted', { timeout: 10_000 });
+  await expect(page.locator('#job-discover')).toBeDisabled();
+  done = true;
+  await expect(page.locator('#job-results-title')).toHaveText('1 extracted job from latest search', { timeout: 10_000 });
+  await expect(page.locator('#job-discover')).toBeEnabled();
+  expect(hub.calls.filter((call) => call.method === 'POST')).toHaveLength(0);
 });
 
 test('untrusted saved HTML cannot execute or load images and links are hardened', async ({ page }) => {

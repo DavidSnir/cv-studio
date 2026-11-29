@@ -55,6 +55,26 @@ async function api(route, payload) {
   return result;
 }
 
+// Asks for the running search until it ends. A missed poll is retried; the search keeps running.
+async function finished(run, onProgress) {
+  let misses = 0;
+  let current = run;
+  while (current?.state === 'running') {
+    onProgress(current);
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    try {
+      const next = (await api('/run')).run;
+      if (next?.id !== run.id) break;
+      current = next;
+      misses = 0;
+    } catch (error) {
+      if ((misses += 1) >= 5) throw error;
+    }
+  }
+  if (current?.state === 'done') return current.data;
+  throw new Error(current?.state === 'failed' ? current.error : 'The search was interrupted.');
+}
+
 export function initJobSearch() {
   const select = (selector) => document.querySelector(selector);
   const panel = select('#job-search');
@@ -333,6 +353,9 @@ export function initJobSearch() {
     } finally { loading = false; reload.disabled = false; buttons(); }
     try { tracker = await api('/tracker'); } catch { /* tracker stays empty until the backend is available */ }
     if (mode === 'saved') await loadSaved();
+    // A reloaded page picks up a search that is still running.
+    const run = await api('/run').then((data) => data.run, () => null);
+    if (run?.state === 'running' && !searching) await follow(async () => run, 'your keywords', 'A search is still running.');
   }
 
   discoveryForm.elements.max_requests.addEventListener('input', () => {
@@ -345,16 +368,22 @@ export function initJobSearch() {
     const keywords = String(fields.get('keywords')).trim();
     const payload = { keywords, country: String(fields.get('country')).trim().toLowerCase(),
       pages: Number(fields.get('pages')), max_requests: Number(fields.get('max_requests')), search_approved: true };
+    const started = `Searching for “${keywords}”. Up to ${payload.max_requests} Serper attempts; Comeet pages are fetched sequentially. This may take several minutes. No applications are sent.`;
+    await follow(async () => (await api('/search', payload)).run, keywords, started);
+  });
+  async function follow(start, keywords, started) {
     searching = true; buttons();
-    searchStatus.textContent = `Searching for “${keywords}”. Up to ${payload.max_requests} Serper attempts; Comeet pages are fetched sequentially. This may take several minutes. No applications are sent.`;
+    searchStatus.textContent = started;
     try {
-      const data = await api('/search', payload);
+      const data = await finished(await start(), ({ progress }) => {
+        if (progress?.results) searchStatus.textContent = `${started} So far: ${progress.results} results, ${progress.jobs} jobs extracted.`;
+      });
       latest = data; renderReport(data, keywords); showLatest();
       searchStatus.textContent = `${data.jobs.length} extracted jobs are available below and saved in SQLite. ${data.summary.status === 'partial' ? 'The search was partial; review the report.' : 'Search finished.'}`;
     } catch (error) {
       searchStatus.textContent = `${error.message} Previously saved jobs are preserved. Reload saved jobs before retrying; no automatic paid retry will run.`;
     } finally { searching = false; buttons(); }
-  });
+  }
   latestButton.addEventListener('click', showLatest);
   savedButton.addEventListener('click', () => { mode = 'saved'; buttons(); loadSaved(); });
   trackerButton.addEventListener('click', async () => {
