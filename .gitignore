@@ -28,3 +28,6 @@ cv-preview/test-results/
 
 # Eval run outputs and temporary copies (synthetic only)
 /evals/.local/
+
+# Job Hub database created under agent/ (user data)
+/agent/data/

@@ -4,7 +4,17 @@
 
 Update this section at every phase boundary and whenever a pending decision is resolved.
 
-- **Phase:** 2 (evals + engine) **done, awaiting commit and user approval**; plan approved 2026-11-25. Phase 1 (memory in SQLite) done and merged (`9dbb44a`). The guided memory pass (typed links, `personal` flags, estimates) is a runtime session with the user, any time.
+- **Phase:** 2 (evals + engine) **done and committed (`fdbe953`, `32c2de0`); phase 3 **in progress** (approved 2026-11-29, ADR 004)**; plan approved 2026-11-25. Phase 1 (memory in SQLite) done and merged (`9dbb44a`). The guided memory pass (typed links, `personal` flags, estimates) is a runtime session with the user, any time.
+- **Phase 3 tasks (approved 2026-11-29; ADR 004):** one branch `phase-3`; each task reviewed before merge.
+  - Step 0 (lead): `packages/core/generate/CONTRACT.md` (pipeline input/output, check errors, `gaps.md` front matter, stop reasons); ADR for the decisions below.
+  - T1 checks (`core/generate/check.js` + tests): move `checkIds`/`groundingWarnings` out of evals; cited ids exist and are public; skills evidenced; no private text, placeholders or internal ids in `resume.md`; contact only from `profile`; one detailed placement per project. Done when: every phase 2 fixture trap has a failing-case test.
+  - T2 render (`core/generate/render.js`): `resume.md`, `gaps.md` with front matter and the three headings the graders expect. Done when: graders pass on fake-engine output.
+  - T3 pipeline (`core/generate/pipeline.js`, after T1, T2): requirements → evidence → draft → check, at most 2 repair rounds; page fit through `cv-fit` with at most 2 trim rounds; revisions; next version folder. Done when: fake-engine tests cover success, repair, give-up, overflow and quota.
+  - T4 `cvs generate` (`packages/cli`, after T3): vacancy file, `--engine`, `--model`, `--out`. Replaces `evals/try-real.mjs`.
+  - T5 evals (`evals/run-pipeline.mjs`, after T3): same fixtures and graders as the baseline. Gate: on Claude sonnet, 0 critical failures, rubric mean per axis ≥ baseline, one_page better than 0/6.
+  - T6 switch-over (only after the T5 gate): skill keeps the interview and calls `cvs generate`; Telegram drafting and revision call the pipeline; Job Hub importer reads the front matter instead of regex (removed entirely in phase 4).
+  - Order: T1 and T2 in parallel, then T3, then T4 and T5 in parallel, then T6.
+  - Decided: ADR 004. Still to do: check the baseline's contact and requirements-coverage failures before using them as targets.
 - **Phase 2 tasks** (approved 2026-11-25):
   - Step 0 (lead): `packages/core/engine/CONTRACT.md`; `evals/README.md` (layout, fixture and result formats); `evals/` workspace + CI job; live spike: a tool-less OpenCode v2.4.1 session replies with plain JSON (synthetic data). The client (`@opencode/client` 2.1.4) has no structured-output option, so the engine asks for JSON only, validates with zod, and retries twice with the errors.
   - Step 0 progress: engine contract, evals README, workspace (`evals` in root workspaces, lint covers it, `/evals/.local/` ignored; CI's `packages` job runs its tests) **done**. Spike **partly done** (2026-11-25): session creation with deny-all permissions works on v2.4.1 and failures arrive as `provider.free-limit`/429 with `retryAfterMs`, but the bot's model hit its free limit (≈10.5 h), so no JSON reply was observed yet. The client also offers `generate.text({ prompt, model })` (no session, no tools): the contract makes it the default transport, with a tool-less session as fallback; the spike decides. User chose to wait for the bot's model rather than switch models for evals.
