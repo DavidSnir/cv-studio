@@ -570,7 +570,14 @@ export function createBot({
     startingRun = true;
     try {
       const version = Math.max(await nextVersion(config.agentDir, app.slug), Number(app.version) + 1);
-      const previousDirectory = `resumes/${app.slug}/v${app.version}`;
+      // A failed draft leaves no files behind, so revise the newest version that actually exists.
+      let previousVersion = Number(app.version);
+      while (previousVersion > 0) {
+        const paths = versionPaths(config.agentDir, app.slug, previousVersion);
+        if (await pathExists(paths.resume) && await pathExists(paths.gaps)) break;
+        previousVersion -= 1;
+      }
+      const previousDirectory = `resumes/${app.slug}/v${previousVersion || app.version}`;
       const updated = store.updateApplication(app.id, {
         version,
         state: 'drafting',
@@ -619,7 +626,7 @@ export function createBot({
           text: [description, requirements].filter(Boolean).join('\n\n'),
         },
         targetDirectory,
-        previousDirectory,
+        previousDirectory: previousVersion ? previousDirectory : null,
         changes,
       };
       if (!launchTurn({ app: { ...updated, session_id: sessionId }, kind: 'revision', prompt, request })) {

@@ -29,8 +29,14 @@ export function createPipelineAgent({ agent, agentDir, run, timeoutMs = 20 * 60_
       const stopped = () => (signal?.aborted
         ? { state: 'interrupted', startedAt }
         : { state: 'timed_out', startedAt });
+      // /stop and the time limit must free the bot even if a call underneath ignores the signal.
+      // The pipeline writes nothing once its signal is aborted.
+      const aborted = new Promise((resolve) => {
+        if (both.aborted) resolve(null);
+        else both.addEventListener('abort', () => resolve(null), { once: true });
+      });
       try {
-        const result = await run({
+        const work = run({
           vacancy: request.vacancy,
           directory: join(agentDir, request.targetDirectory),
           previous: request.previousDirectory ? join(agentDir, request.previousDirectory) : null,
@@ -38,7 +44,9 @@ export function createPipelineAgent({ agent, agentDir, run, timeoutMs = 20 * 60_
           signal: both,
           log: (message) => onStatus({ label: STEPS[message] || 'Checking the draft', elapsedMs: now() - startedAt }),
         });
-        if (both.aborted) return stopped();
+        work.catch(() => {});
+        const result = await Promise.race([work, aborted]);
+        if (!result || both.aborted) return stopped();
         if (result.status !== 'ok') {
           const codes = [...new Set(result.errors.map((error) => error.code))].join(', ');
           return { state: 'failed', startedAt, error: `The draft did not pass the checks (${codes}). Nothing was written or retried.` };

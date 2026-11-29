@@ -118,7 +118,8 @@ export function idLeaks(resumeMd, ids) {
   const found = [];
   for (const id of ids) {
     const esc = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const compound = /[-.]/.test(id);
+    // "problem-solving" or "scikit-learn" are words; only record-style ids count as compound.
+    const compound = /\.|^(?:skill|project|experience|education|certification|language|volunteering|award|pref|preference)-/.test(id);
     // Compound IDs (fact/source IDs, kebab IDs) are matched as case-sensitive tokens ("token-exact":
     // prose like "Side-Project" is not an ID). Single-word IDs are common English words (a skill
     // "python"), so they only count in backticks or brackets, case-insensitively; a bracket followed

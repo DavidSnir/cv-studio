@@ -94,3 +94,17 @@ test('gaps front matter keeps untrusted values on one quoted line', () => {
 test('a year that the entry does not record is rejected', () => {
   assert.ok(codes(draftWith({ items: [item({ dates: 'Jan 1999 - Feb 1999' })] })).includes('wrong_date'));
 });
+
+test('an invented skill citing unrelated evidence is rejected', () => {
+  assert.ok(codes(draftWith({ skills: [{ name: 'Kubernetes', evidence_ids: ['profile'] }] })).includes('unevidenced_skill'));
+  assert.ok(codes(draftWith({ skills: [{ name: 'Kubernetes', evidence_ids: [fact.id] }] })).includes('unevidenced_skill'));
+});
+
+test('an item with a heading but no entry is rejected', () => {
+  assert.ok(codes(draftWith({ items: [item({ entry_id: undefined, heading: 'Invented Corp' })] })).includes('missing_entry'));
+});
+
+test('a bullet may not cite a skill record or an unrelated entry', () => {
+  assert.ok(codes(bullet('Built reports.', ['skill-sql'])).includes('unknown_id'));
+  assert.ok(codes(bullet('Built reports.', ['experience-cafe-shift'])).includes('wrong_entry'));
+});

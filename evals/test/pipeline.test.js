@@ -110,3 +110,16 @@ test('a caller-chosen version folder is written once and never overwritten', asy
   assert.equal(result.directory, path.resolve(directory));
   await assert.rejects(run({ directory }), { code: 'EEXIST' });
 });
+
+test('a page-measurement failure keeps the draft and says so', async (t) => {
+  const { run } = setup(t, [draft()], { measureFit: async () => { throw new Error('no browser'); } });
+  const result = await run();
+  assert.equal(result.status, 'ok');
+  assert.ok(result.warnings.some((w) => w.code === 'not_measured'));
+});
+
+test('a previous folder outside the output root costs no model call', async (t) => {
+  const { run, prompts } = setup(t, [draft()]);
+  await assert.rejects(run({ previous: os.tmpdir() }), /not inside/);
+  assert.equal(prompts.length, 0);
+});

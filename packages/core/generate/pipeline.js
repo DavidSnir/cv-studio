@@ -2,9 +2,11 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { checkDocuments, checkDraft, checkIds, publicIds } from './check.js';
+import { deriveMemoryFacts } from './guard.js';
 import { SYSTEM_PROMPTS, buildDraftInput, buildEvidenceInput, buildRequirementsInput, fence } from './prompts.js';
 import { renderGaps, renderResume } from './render.js';
 import { stepSchemas } from './schemas.js';
+import { leaksSpan } from './text.js';
 
 const MAX_REPAIRS = 2;
 const MAX_TRIMS = 2;
@@ -55,11 +57,16 @@ async function createVersionDir(outRoot, vacancy, previous, target) {
   }
 }
 
-async function readPrevious(previous) {
+// Facts may have become private since that version was written: such lines never reach the model.
+async function readPrevious(previous, memory) {
   if (!previous) return null;
+  const { privateTexts, nonshareableRefs } = deriveMemoryFacts(memory);
+  const clean = (text) => text.split('\n')
+    .filter((line) => !privateTexts.some((t) => leaksSpan(line, t)) && !nonshareableRefs.some((r) => line.includes(r)))
+    .join('\n');
   return {
-    resumeMd: await fs.readFile(path.join(previous, 'resume.md'), 'utf8'),
-    gapsMd: await fs.readFile(path.join(previous, 'gaps.md'), 'utf8'),
+    resumeMd: clean(await fs.readFile(path.join(previous, 'resume.md'), 'utf8')),
+    gapsMd: clean(await fs.readFile(path.join(previous, 'gaps.md'), 'utf8')),
   };
 }
 
@@ -79,7 +86,11 @@ export async function generate({
   memory, vacancy, engine, outRoot, directory: target = null, measureFit = null, previous = null, changes = '', engineName = null,
   now = () => new Date(), signal, log = () => {},
 }) {
-  const old = await readPrevious(previous);
+  // Checked before anything is read or sent, so a wrong path costs no model call.
+  if (previous && !target && path.dirname(path.dirname(path.resolve(previous))) !== path.resolve(outRoot)) {
+    throw new Error('The previous version is not inside the output folder.');
+  }
+  const old = await readPrevious(previous, memory);
   // A revision may arrive without the posting; the previous gap report still lists its requirements.
   const text = vacancy.text?.trim() || old?.gapsMd || '';
   if (!text) throw new Error('The vacancy has no text.');
@@ -107,12 +118,13 @@ export async function generate({
   const draftInput = [buildDraftInput({ memory, vacancy: posting, requirements, evidence }), ...revisionBlocks(old, changes)].join('\n\n');
   const created = now().toISOString().slice(0, 10);
   const label = engineName ?? engine.describe?.().model ?? engine.describe?.().engine ?? 'unknown';
+  const context = [posting.company, posting.role, posting.text, ...requirements.requirements.map((r) => r.text)].join('\n');
   // Everything a draft must pass, including the documents it renders to.
   const assess = (draft) => {
     const { errors, warnings } = checkDraft({ draft, evidence, requirements, memory });
     const resumeMd = renderResume({ draft, memory });
     const gaps = (version) => renderGaps({ vacancy: posting, requirements, evidence, draft, version, engine: label, created, warnings });
-    return { draft, resumeMd, gaps, warnings, errors: [...errors, ...checkDocuments({ resumeMd, gapsMd: gaps(1), memory })] };
+    return { draft, resumeMd, gaps, warnings, errors: [...errors, ...checkDocuments({ resumeMd, gapsMd: gaps(1), memory, context })] };
   };
 
   let current = assess(await ask('draft', draftInput));
@@ -124,8 +136,17 @@ export async function generate({
 
   let fit = null;
   const warnings = [];
+  // A missing browser must not throw away a finished draft.
+  const measure = async (markdown) => {
+    try {
+      return await measureFit({ markdown });
+    } catch {
+      warnings.push({ code: 'not_measured', message: 'page length could not be checked' });
+      return null;
+    }
+  };
   if (measureFit) {
-    fit = await measureFit({ markdown: current.resumeMd });
+    fit = await measure(current.resumeMd);
     for (let round = 0; fit && !fit.fits && round < MAX_TRIMS; round += 1) {
       log(`trimming about ${fit.overflowLines} line(s)`);
       const sizes = (fit.sections ?? []).map((s) => `${s.title}: ~${s.lines} lines`).join('; ');
@@ -133,7 +154,7 @@ export async function generate({
       const next = assess(await ask('draft', [draftInput, fence('previous_answer', JSON.stringify(current.draft)), trim].join('\n\n')));
       if (next.errors.length) continue; // keep the last draft that passed
       current = next;
-      fit = await measureFit({ markdown: current.resumeMd });
+      fit = await measure(current.resumeMd);
     }
     if (fit && !fit.fits) warnings.push({ code: 'overflow', message: `about ${fit.overflowLines} line(s) over one page` });
   }

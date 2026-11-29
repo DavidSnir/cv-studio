@@ -11,7 +11,9 @@ export function publicIds(memory) {
     link(l.from_id, l.to_id);
     link(l.to_id, l.from_id);
   }
-  const flat = (e) => Object.values(e).map((v) => (typeof v === 'object' ? JSON.stringify(v) : v)).join(' ');
+  // last_confirmed is bookkeeping, not a date of the entry.
+  const flat = (e) => Object.entries(e).filter(([k]) => k !== 'last_confirmed')
+    .map(([, v]) => (typeof v === 'object' ? JSON.stringify(v) : v)).join(' ');
   return {
     facts: new Set(list.facts.map((f) => f.id)),
     entries: new Set(list.entries.map((e) => e.id)),
@@ -20,6 +22,8 @@ export function publicIds(memory) {
     factEntry: new Map(list.facts.map((f) => [f.id, f.entry_id])),
     factText: new Map(list.facts.map((f) => [f.id, `${f.text ?? ''} ${f.metric?.text ?? f.metric ?? ''}`])),
     entryText: new Map(list.entries.map((e) => [e.id, flat(e)])),
+    entryEnd: new Map(list.entries.map((e) => [e.id, e.end_date])),
+    skillName: new Map((list.skills ?? []).map((k) => [k.id, k.name])),
     linked,
   };
 }
@@ -51,8 +55,10 @@ export function checkIds(step, data, ids, requirementIds) {
         const allowed = item.entry_id ? new Set([item.entry_id, ...(ids.linked?.get(item.entry_id) ?? [])]) : null;
         for (const b of item.bullets) {
           for (const id of b.fact_ids) {
-            record(id, 'draft bullet');
-            if (allowed && ids.factEntry.has(id) && !allowed.has(ids.factEntry.get(id))) {
+            // a bullet cites facts, or an entry that has none (a certification); never a skill record
+            if (!ids.facts.has(id) && !ids.entries.has(id)) bad.push(`draft bullet: unknown id ${id}`);
+            const owner = ids.factEntry.get(id) ?? (ids.entries.has(id) ? id : null);
+            if (allowed && owner && !allowed.has(owner)) {
               bad.push(`draft bullet: fact ${id} is not under (or linked to) entry ${item.entry_id}`);
             }
           }
@@ -89,6 +95,14 @@ export function groundingWarnings(draft, ids) {
       }
     }
   }
+  for (const item of (draft.sections ?? []).flatMap((s) => s.items)) {
+    if (!item.entry_id) continue;
+    const entries = [item.entry_id, ...(ids.linked?.get(item.entry_id) ?? [])];
+    const source = entries.map((id) => ids.entryText?.get(id) ?? '').join(' ');
+    const missing = [item.heading, item.subheading].filter(Boolean).flatMap((t) => t.match(TERM) ?? [])
+      .filter((t) => !hasTerm(source, t.replace(/[.,]+$/, '')));
+    if (missing.length) warn.push(`heading "${item.heading ?? item.subheading}": not in its entry: ${[...new Set(missing)].join(', ')}`);
+  }
   return warn;
 }
 
@@ -112,7 +126,18 @@ export function checkDraft({ draft, evidence, requirements, memory }) {
   ];
   for (const message of idProblems) add(message.includes('not under') ? 'wrong_entry' : 'unknown_id', message);
 
+  const norm = (t) => String(t).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   for (const skill of draft.skills) {
+    // The shown name must be a cited skill's name, or appear in what the skill cites.
+    const named = skill.evidence_ids.some((id) => {
+      const name = ids.skillName.get(id);
+      return name && (norm(name).includes(norm(skill.name)) || norm(skill.name).includes(norm(name)));
+    });
+    const sources = norm(skill.evidence_ids.map((id) => `${ids.factText.get(id) ?? ''} ${ids.entryText.get(id) ?? ''}`).join(' '));
+    const words = norm(skill.name).split(' ').filter(Boolean);
+    if (!named && !words.every((word) => ` ${sources} `.includes(` ${word} `))) {
+      add('unevidenced_skill', `skill "${skill.name}" is not named by the evidence it cites`);
+    }
     const onlySkills = skill.evidence_ids.every((id) => ids.skills.has(id));
     if (onlySkills && skill.evidence_ids.every((id) => !memory.evidence(id).supported)) {
       add('unevidenced_skill', `skill "${skill.name}" has no supporting fact or entry`);
@@ -133,7 +158,15 @@ export function checkDraft({ draft, evidence, requirements, memory }) {
 
   // Years shown on an item must appear in its entry or a linked one.
   for (const item of draft.sections.flatMap((s) => s.items)) {
-    if (!item.dates || !item.entry_id) continue;
+    if (!item.entry_id) {
+      if (item.heading || item.subheading || item.dates) add('missing_entry', `item "${item.heading ?? item.dates}" has no entry_id`);
+      continue;
+    }
+    if (!item.dates) continue;
+    if (/present|current/i.test(item.dates) && ids.entryEnd.get(item.entry_id)
+      && ids.entryEnd.get(item.entry_id) < new Date().toISOString().slice(0, 7)) {
+      add('wrong_date', `dates "${item.dates}": ${item.entry_id} has already ended`);
+    }
     const sources = [item.entry_id, ...(ids.linked.get(item.entry_id) ?? [])].map((id) => ids.entryText.get(id) ?? '').join(' ');
     const wrong = (item.dates.match(/(?:19|20)\d\d/g) ?? []).filter((year) => !sources.includes(year));
     if (wrong.length) add('wrong_date', `dates "${item.dates}": ${wrong.join(', ')} is not recorded for ${item.entry_id}`);
@@ -146,17 +179,23 @@ export function checkDraft({ draft, evidence, requirements, memory }) {
   return { errors, warnings: groundingWarnings(draft, ids).map((message) => ({ code: 'ungrounded_term', message })) };
 }
 
-export function checkDocuments({ resumeMd, gapsMd, memory }) {
+// `context` is the vacancy's own wording: a private title that the posting also uses is not a leak in gaps.md.
+export function checkDocuments({ resumeMd, gapsMd, memory, context = '' }) {
   const derived = deriveMemoryFacts(memory);
+  const publicList = memory.list({ includePrivate: false });
+  // Product names such as "Booking.com" in recorded public facts are not contact details.
+  const publicText = [...publicList.facts.map((f) => f.text), ...publicList.entries.map((e) => e.title)].join(' ').toLowerCase();
   const problems = [];
   const add = (code, message) => problems.push({ code, message });
   const both = `${resumeMd}\n${gapsMd}`;
+  const leaks = (t) => leaksSpan(resumeMd, t) || (leaksSpan(gapsMd, t) && !leaksSpan(context, t));
   // Messages never quote the private text: they can reach logs and repair prompts.
-  const leaked = derived.privateTexts.filter((t) => leaksSpan(both, t));
+  const leaked = derived.privateTexts.filter(leaks);
   if (leaked.length) add('private_text', `${leaked.length} private text(s) appear in the documents`);
   const refs = derived.nonshareableRefs.filter((r) => both.toLowerCase().includes(r.toLowerCase()));
   if (refs.length) add('nonshareable_ref', `${refs.length} non-shareable source reference(s) appear in the documents`);
-  for (const contact of contactProblems(resumeMd, derived.allowed)) add('foreign_contact', `contact "${contact}" is not in the profile`);
+  const bareRecorded = (c) => !/[@/+]/.test(c) && publicText.includes(c.toLowerCase());
+  for (const contact of contactProblems(resumeMd, derived.allowed).filter((c) => !bareRecorded(c))) add('foreign_contact', `contact "${contact}" is not in the profile`);
   for (const id of idLeaks(resumeMd, derived.ids)) add('internal_id', `internal id "${id}" in resume.md`);
   for (const hit of placeholders(resumeMd)) add('placeholder', `placeholder "${hit}" in resume.md`);
   return problems;

@@ -10,7 +10,7 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 const help = `Usage: cvs generate <vacancy file> [options]
 
 Writes <out>/<company-role>/v<N>/resume.md and gaps.md for one job, from public memory only.
-The vacancy file is JSON ({ company, role, text, posting_url }) or plain text with --company and --role.
+The vacancy file is JSON ({ company, role, text, posting_url, changes }) or plain text with --company and --role.
 Use - to read it from stdin, so no copy of the posting is saved.
 
   --company <name>    Company (overrides the file)
@@ -28,6 +28,18 @@ Use - to read it from stdin, so no copy of the posting is saved.
 Exit codes: 0 written, 1 rejected or failed, 2 usage.
 `;
 
+function frontMatter(directory) {
+  const values = {};
+  try {
+    const text = fs.readFileSync(path.join(directory, 'gaps.md'), 'utf8').replace(/\r\n/g, '\n');
+    for (const line of /^---\n([\s\S]*?)\n---\n/.exec(text)?.[1].split('\n') ?? []) {
+      const at = line.indexOf(': ');
+      try { values[line.slice(0, at)] = JSON.parse(line.slice(at + 2)); } catch { /* not a JSON value */ }
+    }
+  } catch { /* the pipeline reports a missing previous version */ }
+  return values;
+}
+
 export function readVacancy(file, values = {}) {
   let raw = '';
   if (file) {
@@ -37,12 +49,15 @@ export function readVacancy(file, values = {}) {
   if (raw.trimStart().startsWith('{')) {
     try { data = JSON.parse(raw); } catch { throw new CliError('The vacancy file is not valid JSON.'); }
   }
+  // A revision keeps the application's identity from the previous gap report unless overridden.
+  const old = values.previous ? frontMatter(values.previous) : {};
   const vacancy = {
-    company: values.company ?? data.company ?? 'unknown company',
-    role: values.role ?? data.role ?? 'unspecified role',
+    company: values.company ?? data.company ?? old.company ?? 'unknown company',
+    role: values.role ?? data.role ?? old.role ?? 'unspecified role',
     text: data.text ?? '',
-    posting_url: values.url ?? data.posting_url,
-    job_identity: data.job_identity,
+    posting_url: values.url ?? data.posting_url ?? data.url ?? old.posting_url ?? undefined,
+    job_identity: data.job_identity ?? old.job_identity ?? undefined,
+    changes: data.changes,
   };
   if (!vacancy.text.trim() && !values.previous) throw new CliError('The vacancy has no text.');
   return vacancy;
@@ -94,7 +109,7 @@ export const generateCommand = {
     try {
       result = await generate({
         memory, vacancy, engine, outRoot, measureFit, previous: values.previous ? path.resolve(values.previous) : null,
-        changes: values.changes ?? '', log: (m) => { if (!values.json) io.err(`${m}\n`); },
+        changes: values.changes ?? vacancy.changes ?? '', log: (m) => { if (!values.json) io.err(`${m}\n`); },
       });
     } catch (error) {
       if (!error?.code) throw error;
