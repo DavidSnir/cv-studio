@@ -70,6 +70,22 @@ async function readPrevious(previous, memory) {
   };
 }
 
+// Last resort for one page, by removal only. Items are ordered by relevance, so cut from the end: first a
+// spare bullet, then a whole trailing item of a section that has others. Returns null when nothing is left.
+export function dropLast(draft) {
+  const sections = structuredClone(draft.sections);
+  const items = sections.flatMap((section) => section.items.map((item) => ({ section, item }))).reverse();
+  const spare = items.find(({ item }) => item.bullets.length > 1);
+  if (spare) {
+    spare.item.bullets.pop();
+  } else {
+    const extra = items.find(({ section }) => section.items.length > 1);
+    if (!extra) return null;
+    extra.section.items.splice(extra.section.items.indexOf(extra.item), 1);
+  }
+  return { ...draft, sections };
+}
+
 const feedback = (problems) => fence('problems', problems.map((p) => `- ${p.message}`).join('\n'));
 
 // A revision shows the model the earlier resume and the requested changes. Neither is a source of facts.
@@ -153,6 +169,14 @@ export async function generate({
       const trim = `The resume is longer than one page. Remove at least ${fit.overflowLines + 3} lines: drop the least relevant bullets or items first, never add claims. Section sizes: ${sizes}.`;
       const next = assess(await ask('draft', [draftInput, fence('previous_answer', JSON.stringify(current.draft)), trim].join('\n\n')));
       if (next.errors.length) continue; // keep the last draft that passed
+      current = next;
+      fit = await measure(current.resumeMd);
+    }
+    for (let cut = 0; fit && !fit.fits && cut < 12; cut += 1) {
+      const shorter = dropLast(current.draft);
+      if (!shorter) break;
+      const next = assess(shorter);
+      if (next.errors.length) break;
       current = next;
       fit = await measure(current.resumeMd);
     }

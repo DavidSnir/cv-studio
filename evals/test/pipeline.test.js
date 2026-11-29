@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { createFakeEngine, EngineError } from '@cv-studio/core/engine';
-import { applicationSlug, generate, publicIds } from '@cv-studio/core/generate';
+import { applicationSlug, dropLast, generate, publicIds } from '@cv-studio/core/generate';
 import { listVacancies, loadFixtureMemory } from '../fixtures/index.js';
 
 const memory = loadFixtureMemory();
@@ -122,4 +122,14 @@ test('a previous folder outside the output root costs no model call', async (t) 
   const { run, prompts } = setup(t, [draft()]);
   await assert.rejects(run({ previous: os.tmpdir() }), /not inside/);
   assert.equal(prompts.length, 0);
+});
+
+test('the last-resort trim removes from the end and stops when nothing spare is left', () => {
+  const items = [{ bullets: ['a', 'b'] }, { bullets: ['c'] }];
+  const one = dropLast({ sections: [{ items }] });
+  assert.deepEqual(one.sections[0].items.map((i) => i.bullets), [['a'], ['c']]);
+  const two = dropLast(one);
+  assert.deepEqual(two.sections[0].items.map((i) => i.bullets), [['a']]);
+  assert.equal(dropLast(two), null);
+  assert.equal(items[0].bullets.length, 2, 'the input is not changed');
 });

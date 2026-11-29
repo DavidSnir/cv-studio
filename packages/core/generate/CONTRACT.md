@@ -20,7 +20,7 @@ render → page fit (at most 2 trim rounds) → `checkDocuments` → write the n
 
 Returns `{ status: 'ok', directory, version, warnings, pages_fit }` or
 `{ status: 'rejected', errors }`. Engine errors (`quota`, `auth`, `timeout`, `aborted`, `unavailable`) are
-thrown unchanged. Nothing is written unless the status is `ok`. A draft that still overflows after the trim
+thrown unchanged. Nothing is written unless the status is `ok`. After the model's rounds, code removes trailing bullets and items. A draft that still overflows after the trim
 rounds is written, with a warning.
 
 ## Checks (`check.js`)
