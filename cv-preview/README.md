@@ -214,3 +214,14 @@ npm test
 `npm test` runs CLI/server checks against temporary synthetic folders, then browser tests with mocked project documents, inventory graphs, job-search responses, and native file handles. It never writes fixtures into real inventory, resume, or export folders or spends Serper credits. Checks cover PDF output, file validation, overwrite/conflict protection, path escapes, cross-origin requests, inventory integrity, editing/saving, safe rendering, print/mobile layout, graph interactions, and preservation of unsaved edits. Job search adds lazy loading, explicit paid-search approval, request limits, saved filters/pagination, details, honest partial reports, credential isolation, concurrency/disconnect handling, and safe content tests. Application checks cover local review/approval, form/PDF validation, real-browser iframe handling against synthetic responses, destination restrictions, page retry blocking, attempt persistence, duplicate protection, and lost-response reconciliation; no live applications are sent. Python bridge/SQLite integration tests live in `../job-hub/tests/` and use synthetic databases and mock HTTP only.
 
 Browser tests use installed Microsoft Edge by default. Set `$env:PLAYWRIGHT_CHANNEL = "chrome"` to use installed Chrome instead. For bundled Chromium, run `npx playwright install chromium` and set `$env:PLAYWRIGHT_CHANNEL = "chromium"`. Native picker folder memory and write permissions are tested with mocked APIs, not by automating operating system dialogs.
+
+## Page-fit check
+
+`cv-fit` renders Markdown with the same renderer and A4 print styles as the PDF export and reports whether it fits one page. It writes nothing.
+
+```powershell
+node cv-preview/bin/cv-fit.js "path/to/resume.md"
+Get-Content draft.md | node cv-preview/bin/cv-fit.js --stdin --json
+```
+
+Exit code **0** means one page, **2** means it renders but is longer, **1** means invalid arguments or failure. `--json` prints `fits`, `pages`, `overflowMm` (negative when there is free space), `overflowPercent`, `overflowLines` (body lines to cut), `freeLines`, `words` and per-section `sections` sizes. Accepts `--style`, `--spacing` and `--browser` like the PDF export. Results depend on the installed browser and fonts.

@@ -33,8 +33,8 @@ const blocked = (source) => {
 
 export function deriveConfig(base, { memoryBin, dataDir }) {
   const config = structuredClone(base);
-  const server = config?.mcp?.servers?.cv_memory;
-  if (!server || !Array.isArray(server.command)) throw new Error('agent/opencode.json has no cv_memory MCP command.');
+  const server = config?.mcp?.servers?.cv_studio;
+  if (!server || !Array.isArray(server.command)) throw new Error('agent/opencode.json has no cv_studio MCP command.');
   server.command = [server.command[0], memoryBin, ...server.command.slice(2)];
   server.environment = { ...server.environment, CV_STUDIO_DATA: dataDir };
   return config;
@@ -64,7 +64,7 @@ export async function createRunDir({ runsRoot, name, root = repoRoot }) {
 
   const base = JSON.parse(await fs.readFile(path.join(source, 'opencode.json'), 'utf8'));
   const config = deriveConfig(base, { memoryBin: path.join(root, 'packages', 'memory-mcp', 'bin.js'), dataDir });
-  const configured = config.mcp.servers.cv_memory.environment.CV_STUDIO_DATA;
+  const configured = config.mcp.servers.cv_studio.environment.CV_STUDIO_DATA;
   if (!isInside(runDir, configured)) throw new Error('Refusing to run: CV_STUDIO_DATA is not inside the run directory.');
   await fs.writeFile(path.join(agentDir, 'opencode.json'), `${JSON.stringify(config, null, 2)}\n`);
 

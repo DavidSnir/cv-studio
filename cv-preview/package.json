@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "bin": {
-    "cv-to-pdf": "./bin/cv-to-pdf.js"
+    "cv-to-pdf": "./bin/cv-to-pdf.js",
+    "cv-fit": "./bin/cv-fit.js"
   },
   "scripts": {
     "dev": "vite --host 127.0.0.1",

@@ -192,6 +192,20 @@ class Database:
             )
         return cursor.rowcount == 1
 
+    def rename_job(self, identity, title, company, *, source):
+        """Change a saved job's title and company, and its tracker entry's copies if any."""
+        with self.connection:
+            cursor = self.connection.execute(
+                "UPDATE jobs SET title=?,company=? WHERE identity=? AND source=?",
+                (title, company, identity, source),
+            )
+            if cursor.rowcount == 1:
+                self.connection.execute(
+                    "UPDATE tracked_jobs SET title=?,company=? WHERE identity=?",
+                    (title, company, identity),
+                )
+        return cursor.rowcount == 1
+
     def mark_checked(self, identity):
         self.connection.execute(
             "UPDATE jobs SET last_checked=? WHERE identity=?", (timestamp(), identity)

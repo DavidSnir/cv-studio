@@ -40,7 +40,7 @@ function fakeClient({ behaviour = () => 'ok', writeFiles = true, generate = null
         if (mode === 'failed') { session.messages = idle('failed', { type: 'other' }); return; }
         if (mode === 'interrupted') { session.messages = idle('interrupted'); return; }
         const content = [{ type: 'text', text: `Done ${id}` }];
-        if (mode !== 'no_memory') content.unshift({ type: 'tool', name: 'cv_memory_memory_snapshot', state: { status: 'completed' } });
+        if (mode !== 'no_memory') content.unshift({ type: 'tool', name: 'cv_studio_memory_snapshot', state: { status: 'completed' } });
         session.messages = [{ type: 'assistant', id: 'a', time: { created: now }, content }];
         if (writeFiles) {
           const dir = path.join(session.input.location.directory, 'resumes', id, 'v1');
@@ -80,7 +80,7 @@ test('run dir holds only the copied agent files, absolute MCP command and an ins
   assert.deepEqual(await fs.readdir(path.join(agentDir, 'resumes')), []);
   await fs.access(path.join(agentDir, '.opencode', 'skills', 'cv-studio-run', 'SKILL.md'));
   const config = JSON.parse(await fs.readFile(path.join(agentDir, 'opencode.json'), 'utf8'));
-  const server = config.mcp.servers.cv_memory;
+  const server = config.mcp.servers.cv_studio;
   assert.ok(path.isAbsolute(server.command[1]));
   assert.match(server.command[1].replaceAll('\\', '/'), /packages\/memory-mcp\/bin\.js$/);
   assert.equal(server.environment.CV_STUDIO_DATA, dataDir);
@@ -141,7 +141,7 @@ test('--only runs just the named vacancies and rejects unknown ids', async (t) =
   await assert.rejects(runBaseline({ client, only: ['nope'], outDir, runsRoot, ...options }), /Unknown vacancy/);
 });
 
-test('a run without cv_memory tool calls is marked no_memory and not graded', async (t) => {
+test('a run without cv_studio tool calls is marked no_memory and not graded', async (t) => {
   const { outDir, runsRoot } = await setup(t);
   const client = fakeClient({ behaviour: (id) => (id === 'devops-junior' ? 'no_memory' : 'ok') });
   const out = await runBaseline({ client, only: ['devops-junior', 'qa-tester-junior'], outDir, runsRoot, ...options });
@@ -297,11 +297,11 @@ test('page counts come from the injected counter unless --no-pdf', async (t) => 
 });
 
 test('helpers: tool detection and failure classification', () => {
-  const snapshot = (state) => [{ content: [{ type: 'tool', name: 'cv_memory_memory_snapshot', state }] }];
+  const snapshot = (state) => [{ content: [{ type: 'tool', name: 'cv_studio_memory_snapshot', state }] }];
   assert.equal(usedMemoryTool(snapshot({ status: 'completed' })), true);
   assert.equal(usedMemoryTool(snapshot({ status: 'error' })), false);
-  assert.equal(usedMemoryTool([{ content: [{ type: 'tool', name: 'cv_memory_memory_get' }] }]), false);
-  assert.equal(usedMemoryTool([{ content: [{ type: 'tool', name: 'read' }, { type: 'text', text: 'cv_memory' }] }]), false);
+  assert.equal(usedMemoryTool([{ content: [{ type: 'tool', name: 'cv_studio_memory_get' }] }]), false);
+  assert.equal(usedMemoryTool([{ content: [{ type: 'tool', name: 'read' }, { type: 'text', text: 'cv_studio' }] }]), false);
   assert.equal(classifyFailure({ errorType: 'provider.free-limit' }), 'quota');
   assert.equal(classifyFailure({ errorStatus: 429 }), 'quota');
   assert.equal(classifyFailure({ errorStatus: 401 }), 'auth');

@@ -129,3 +129,34 @@ test('CLI prints long documents across pages without fetching embedded URLs', as
     await new Promise((resolve) => remote.close(resolve));
   }
 });
+
+test('cv-fit reports fit, overflow and per-section sizes, and rejects bad input', async () => {
+  const fit = fileURLToPath(new URL('../bin/cv-fit.js', import.meta.url));
+  const example = fileURLToPath(new URL('../src/example.md', import.meta.url));
+  const fitRun = async (args) => {
+    try {
+      return { ...(await execute(process.execPath, [fit, ...args], { cwd: fixture, timeout: 120_000 })), code: 0 };
+    } catch (error) {
+      return { stdout: error.stdout, stderr: error.stderr, code: error.code };
+    }
+  };
+  const short = await fitRun([example, '--json']);
+  assert.equal(short.code, 0);
+  const ok = JSON.parse(short.stdout);
+  assert.equal(ok.fits, true);
+  assert.equal(ok.pages, 1);
+  assert(ok.overflowMm < 0 && ok.freeLines >= 0);
+  assert(ok.sections.some((s) => s.title === 'Experience'));
+
+  const body = await readFile(example, 'utf8');
+  await writeFile(join(fixture, 'long.md'), `${body}\n${body.split('\n').slice(1).join('\n').repeat(3)}`);
+  const long = await fitRun(['long.md', '--json']);
+  assert.equal(long.code, 2);
+  const over = JSON.parse(long.stdout);
+  assert.equal(over.fits, false);
+  assert(over.pages > 1 && over.overflowMm > 0 && over.overflowLines > 0);
+
+  const bad = await fitRun(['missing.md', '--json']);
+  assert.equal(bad.code, 1);
+  assert.match(JSON.parse(bad.stderr).error, /not found/);
+});

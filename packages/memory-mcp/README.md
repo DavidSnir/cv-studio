@@ -26,6 +26,7 @@ node packages/memory-mcp/bin.js          # or: npx cv-studio-memory-mcp (after n
 | `memory_commit({proposal_id, diff})` | Apply an approved proposal. `diff` must be the exact text `memory_propose` returned in this process (so the approval prompt shows it); otherwise `proposal_diff_mismatch`. Also fails if closed or stale. |
 | `memory_discard({proposal_id})` | Close a proposal without applying it. Changes no memory. |
 | `memory_history({id?, limit?})` | Committed changes, newest first. |
+| `cv_fit({markdown, style?, spacing?})` | Page-fit check: does the draft fit one A4 page, how many lines to cut, per-section sizes. Read-only, no memory access; needs Edge/Chrome/Chromium. Wraps `cv-preview/cli/measure-fit.js`. |
 
 Failures come back as tool errors (`isError`) with JSON `{ "error": { "code", "message", "details?" } }`.
 Unexpected failures are reduced to `internal_error` with no stack trace or internal message.
@@ -36,8 +37,8 @@ for the owner's interactive session, not for anything employer-facing.
 
 ## OpenCode config
 
-Put this in `opencode.json` (project) or the global config. `cv_memory` is the server name; OpenCode
-exposes its tools as `cv_memory_memory_snapshot`, `cv_memory_memory_commit`, and so on.
+Put this in `opencode.json` (project) or the global config. `cv_studio` is the server name; OpenCode
+exposes its tools as `cv_studio_memory_snapshot`, `cv_studio_memory_commit`, and so on.
 
 OpenCode V1 config (`opencode.ai/v1/docs`; `mcp.<name>`, `permission` map):
 
@@ -45,7 +46,7 @@ OpenCode V1 config (`opencode.ai/v1/docs`; `mcp.<name>`, `permission` map):
 {
   "$schema": "https://opencode.ai/config.json",
   "mcp": {
-    "cv_memory": {
+    "cv_studio": {
       "type": "local",
       "command": ["node", "packages/memory-mcp/bin.js"],
       "enabled": true,
@@ -53,7 +54,7 @@ OpenCode V1 config (`opencode.ai/v1/docs`; `mcp.<name>`, `permission` map):
     }
   },
   "permission": {
-    "cv_memory_memory_commit": "ask"
+    "cv_studio_memory_commit": "ask"
   }
 }
 ```
@@ -66,7 +67,7 @@ OpenCode V2 config (current `opencode.ai/docs`; `mcp.servers.<name>`, ordered `p
   "$schema": "https://opencode.ai/config.json",
   "mcp": {
     "servers": {
-      "cv_memory": {
+      "cv_studio": {
         "type": "local",
         "command": ["node", "packages/memory-mcp/bin.js"],
         "codemode": false,
@@ -76,7 +77,7 @@ OpenCode V2 config (current `opencode.ai/docs`; `mcp.servers.<name>`, ordered `p
   },
   // Keep this rule LAST: the last matching rule wins, so a later broad rule would override it.
   "permissions": [
-    { "action": "cv_memory_memory_commit", "resource": "*", "effect": "ask" }
+    { "action": "cv_studio_memory_commit", "resource": "*", "effect": "ask" }
   ]
 }
 ```

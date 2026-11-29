@@ -109,6 +109,16 @@ test('removal requires confirmation, a saved identity, exact origin, and no arbi
   assert.deepEqual(await response.json(), { operation: 'remove', payload: { identity, removal_approved: true } });
 });
 
+test('rename forwards only an identity and title through the fixed route', async () => {
+  const identity = 'a'.repeat(64);
+  assert.equal((await request('/rename')).status, 404);
+  assert.equal((await post({ identity, title: 'New', database: '/private' }, {}, '/rename')).status, 400);
+  assert.equal((await post({ identity, title: 'New' }, { Origin: 'https://untrusted.example' }, '/rename')).status, 403);
+  const response = await post({ identity, title: 'New', company: 'Acme' }, {}, '/rename');
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { operation: 'rename', payload: { identity, title: 'New', company: 'Acme' } });
+});
+
 test('removal blocks overlapping removals and paid searches until it completes', async () => {
   const previous = run;
   let finish;

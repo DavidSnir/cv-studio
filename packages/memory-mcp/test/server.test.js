@@ -57,7 +57,7 @@ test('lists all tools with input schemas and the safety wording', async () => {
   assert.deepEqual(
     tools.map((x) => x.name).sort(),
     [
-      'memory_commit', 'memory_discard', 'memory_evidence', 'memory_get',
+      'cv_fit', 'memory_commit', 'memory_discard', 'memory_evidence', 'memory_get',
       'memory_history', 'memory_propose', 'memory_search', 'memory_snapshot',
     ],
   );
@@ -260,4 +260,45 @@ test('bin.js prints code: message and exits 1 when the database cannot be opened
   assert.match(r.stderr, /^cv-studio-memory-mcp: \S+: /m);
   assert.doesNotMatch(r.stderr, /\n\s+at /);
   assert.equal(r.stdout, '');
+});
+
+// cv_fit: page-fit check (the last test needs an installed browser).
+async function fitClient(measure) {
+  const memory = openMemory({ path: path.join(tmp, `m${counter++}.sqlite3`) });
+  const server = createServer({ memory, measure });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 'test', version: '0' });
+  await Promise.all([server.connect(a), client.connect(b)]);
+  return { client, close: () => Promise.all([client.close(), server.close()]).then(() => memory.close()) };
+}
+
+test('cv_fit passes the draft to the measurer and returns its result', async () => {
+  let seen;
+  const { client, close } = await fitClient(async (args) => ((seen = args), { fits: false, overflowLines: 3 }));
+  const res = await client.callTool({ name: 'cv_fit', arguments: { markdown: '# A', spacing: 'compact' } });
+  assert.equal(res.isError ?? false, false);
+  assert.deepEqual(JSON.parse(res.content[0].text), { fits: false, overflowLines: 3 });
+  assert.equal(seen.markdown, '# A');
+  assert.equal(seen.spacing, 'compact');
+  await close();
+});
+
+test('cv_fit reports measurer failures as coded tool errors', async () => {
+  const { client, close } = await fitClient(async () => { throw new Error('Could not launch browser'); });
+  const res = await client.callTool({ name: 'cv_fit', arguments: { markdown: '# A' } });
+  assert.equal(res.isError, true);
+  const { error } = JSON.parse(res.content[0].text);
+  assert.equal(error.code, 'layout_check_failed');
+  assert.match(error.message, /browser/);
+  await close();
+});
+
+test('cv_fit measures real Markdown with the shared renderer', async () => {
+  const { client, close } = await fitClient();
+  const res = await client.callTool({ name: 'cv_fit', arguments: { markdown: '# Test Person\n\n## Profile\n\nShort.' } });
+  assert.equal(res.isError ?? false, false, res.content[0].text);
+  const data = JSON.parse(res.content[0].text);
+  assert.equal(data.fits, true);
+  assert.equal(data.pages, 1);
+  await close();
 });

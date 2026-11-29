@@ -14,7 +14,7 @@ test('agent permissions deny first and allow only the generation surface', () =>
     assert.ok(agentPermissions.some((item) => item.action === action && item.effect === 'allow'), action);
   }
   for (const tool of ['propose', 'commit', 'discard', 'history']) {
-    const action = `cv_memory_memory_${tool}`;
+    const action = `cv_studio_memory_${tool}`;
     const last = agentPermissions.findLast((item) => item.action === action || item.action === '*');
     assert.equal(last.effect, 'deny', action);
   }

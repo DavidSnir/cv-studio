@@ -15,7 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
 from job_hub.config import Settings
-from job_hub.database import Database
+from job_hub.database import Database, job_identity
 from job_hub.models import Job
 
 
@@ -95,6 +95,14 @@ def main():
             job_url=f"resume://agent/resumes/{folder.name}",
             status="active",
         )
+        # Keep a title and company the user edited in CV Preview; re-import must not overwrite it.
+        existing = db.connection.execute(
+            "SELECT title,company FROM jobs WHERE identity=?", (job_identity(job),)
+        ).fetchone()
+        if existing and existing["title"]:
+            job.title = role = existing["title"]
+            if existing["company"]:
+                job.company = company = existing["company"]
         _, is_new = db.save_job(job)
         label = "added" if is_new else "updated"
         print(f"[{label}] {company or '(unknown company)'} — {role}")

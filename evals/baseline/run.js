@@ -13,7 +13,7 @@ export function usedMemoryTool(messages) {
   return (messages ?? []).some((message) =>
     (Array.isArray(message?.content) ? message.content : []).some((part) =>
       part?.type === 'tool' && part.state?.status !== 'error'
-      && /^cv_memory.*memory_snapshot$/.test(String(part.name ?? part.tool ?? ''))));
+      && /^cv_studio.*memory_snapshot$/.test(String(part.name ?? part.tool ?? ''))));
 }
 
 // Maps what the agent service logged about a failed turn to a stop reason.

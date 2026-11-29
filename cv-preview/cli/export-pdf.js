@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 const appRoot = fileURLToPath(new URL('../', import.meta.url));
 const maxBytes = 1024 * 1024;
 
-async function readMarkdown(input) {
+export async function readMarkdown(input) {
   if (!/\.(md|markdown|txt)$/i.test(input)) throw new Error('Input must be a Markdown or text file (.md, .markdown, .txt).');
   let info;
   try { info = await stat(input); }
@@ -39,7 +39,7 @@ async function checkDestination(output, overwrite) {
   }
 }
 
-async function bundleRenderer() {
+export async function bundleRenderer() {
   // Build in memory from trusted application code. Markdown never becomes source code.
   const { build } = await import('vite');
   const result = await build({
@@ -65,7 +65,7 @@ async function bundleRenderer() {
   };
 }
 
-async function launchBrowser(choice) {
+export async function launchBrowser(choice) {
   const { chromium } = await import('playwright');
   const choices = choice === 'auto' ? ['edge', 'chrome', 'chromium'] : [choice];
   for (const name of choices) {

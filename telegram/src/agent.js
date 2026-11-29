@@ -1,15 +1,15 @@
 const vacancyLimit = 60_000;
 
 export const memoryReadTools = ['snapshot', 'get', 'search', 'evidence']
-  .map((tool) => `cv_memory_memory_${tool}`);
-const memoryWriteTools = ['propose', 'commit', 'discard', 'history'].map((tool) => `cv_memory_memory_${tool}`);
+  .map((tool) => `cv_studio_memory_${tool}`);
+const memoryWriteTools = ['propose', 'commit', 'discard', 'history'].map((tool) => `cv_studio_memory_${tool}`);
 
 // Last matching rule wins. Everything is denied first, then the few actions this
 // workflow needs are allowed. The bot itself exports PDFs and submits applications.
 export const agentPermissions = [
   { action: '*', resource: '*', effect: 'deny' },
   { action: 'external_directory', resource: '*', effect: 'deny' },
-  // Career memory is read through the read-only cv_memory tools (agent/opencode.json); the
+  // Career memory is read through the read-only cv_studio tools (agent/opencode.json); the
   // inventory YAML is a stale archive, so it is not readable here.
   ...['AGENTS.md', 'README.md', 'docs', 'docs/*',
     'resumes', 'resumes/*', '.opencode/skills/cv-studio-run', '.opencode/skills/cv-studio-run/*']
