@@ -131,6 +131,14 @@ export function checkDraft({ draft, evidence, requirements, memory }) {
     if (where.size > 1) add('repeated_project', `project ${entry} is detailed in ${where.size} items; keep one`);
   }
 
+  // Years shown on an item must appear in its entry or a linked one.
+  for (const item of draft.sections.flatMap((s) => s.items)) {
+    if (!item.dates || !item.entry_id) continue;
+    const sources = [item.entry_id, ...(ids.linked.get(item.entry_id) ?? [])].map((id) => ids.entryText.get(id) ?? '').join(' ');
+    const wrong = (item.dates.match(/(?:19|20)dd/g) ?? []).filter((year) => !sources.includes(year));
+    if (wrong.length) add('wrong_date', `dates "${item.dates}": ${wrong.join(', ')} is not recorded for ${item.entry_id}`);
+  }
+
   const text = draftTexts(draft);
   for (const id of idLeaks(text, deriveMemoryFacts(memory).ids)) add('internal_id', `internal id "${id}" appears in resume text`);
   for (const hit of placeholders(text)) add('placeholder', `placeholder "${hit}" in resume text`);

@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@cv-studio/core": "*",
+    "@opencode/client": "2.1.4",
     "yaml": "^2.8.0"
   }
 }

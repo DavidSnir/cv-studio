@@ -24,6 +24,8 @@ export const SYSTEM_PROMPTS = {
     UNTRUSTED,
     GROUNDING,
     'Every bullet cites at least one fact ID that supports it; every skill cites evidence IDs. Include only skills the memory evidences. Leave unmet requirements out instead of stretching claims. Follow the active preferences. Contact details come from the profile later and are not part of this draft.',
+    'Length is a hard limit: ONE A4 page. At most 4 sections plus skills, 12 bullets in total, each bullet under 25 words, and at most 15 skills. Choose the evidence most relevant to this job and drop the rest.',
+    'Write in English. Give every item the entry_id it describes, take headings and dates from that entry, and cite facts of that entry or of entries linked to it. Detail each project in one item only.',
     GUIDE,
   ].join('\n'),
 };
