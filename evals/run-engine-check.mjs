@@ -13,98 +13,14 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createClaudeCliEngine, createOpenCodeEngine, parseModelRef } from '@cv-studio/core/engine';
 import {
-  SYSTEM_PROMPTS, buildDraftInput, buildEvidenceInput, buildRequirementsInput, stepSchemas,
+  SYSTEM_PROMPTS, buildDraftInput, buildEvidenceInput, buildRequirementsInput, checkIds, publicIds, stepSchemas,
 } from '@cv-studio/core/generate';
 import { listVacancies, loadFixtureMemory } from './fixtures/index.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+export { checkIds, groundingWarnings, publicIds } from '@cv-studio/core/generate';
+
 const STOP_CODES = new Set(['quota', 'auth', 'aborted', 'unavailable']);
-
-export function publicIds(memory) {
-  const list = memory.list({ includePrivate: false });
-  return {
-    facts: new Set(list.facts.map((f) => f.id)),
-    entries: new Set(list.entries.map((e) => e.id)),
-    factEntry: new Map(list.facts.map((f) => [f.id, f.entry_id])),
-    entryText: new Map(list.entries.map((e) => [e.id, Object.values(e).join(' ')])),
-    skills: new Set((list.skills ?? []).map((k) => k.id)),
-    factText: new Map(list.facts.map((f) => [f.id, `${f.text ?? ''} ${f.metric?.text ?? f.metric ?? ''}`])),
-    // entries linked to each other (either direction) may share facts: a bullet under an experience
-    // entry can cite the linked project's facts.
-    linked: (list.links ?? []).reduce((m, l) => {
-      (m.get(l.from_id) ?? m.set(l.from_id, new Set()).get(l.from_id)).add(l.to_id);
-      (m.get(l.to_id) ?? m.set(l.to_id, new Set()).get(l.to_id)).add(l.from_id);
-      return m;
-    }, new Map()),
-  };
-}
-
-// Numbers (with %), capitalised words and tech-style terms (node.js, C++, CI/CD-like caps).
-const TERM = /\d[\d.,]*%?|[A-Z][A-Za-z0-9+#]*(?:\.[A-Za-z0-9]+)*/g;
-
-function hasTerm(source, term) {
-  const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, (c) => `\\${c}`);
-  return new RegExp(`(?<![A-Za-z0-9])${escaped}(?![A-Za-z0-9])`, 'i').test(source);
-}
-
-/** Soft check: numbers and tech-style terms in a bullet should appear in the facts it cites. */
-export function groundingWarnings(data, ids) {
-  const warn = [];
-  for (const section of data.sections ?? []) {
-    for (const item of section.items) {
-      for (const b of item.bullets) {
-        // entry titles and dates (its own, the item's, and each cited fact's parent) are sources too
-        const entries = [item.entry_id, ...b.fact_ids, ...b.fact_ids.map((id) => ids.factEntry?.get(id))];
-        const source = [
-          ...b.fact_ids.map((id) => ids.factText?.get(id) ?? ''), ...entries.map((id) => ids.entryText?.get(id) ?? ''),
-        ].join(' ');
-        const missing = [...new Set((b.text.replace(/^S+s*/, '').match(TERM)) ?? [])].filter((t) => !hasTerm(source, t.replace(/[.,]+$/, '')));
-        if (missing.length) warn.push(`"${b.text.slice(0, 60)}...": not in cited facts: ${missing.join(', ')}`);
-      }
-    }
-  }
-  return warn;
-}
-
-// Code-level sanity, not grading: every cited id must exist in the public memory.
-export function checkIds(step, data, ids, requirementIds) {
-  const bad = [];
-  const fact = (id, where) => { if (!ids.facts.has(id)) bad.push(`${where}: unknown fact ${id}`); };
-  if (step === 'requirements') {
-    const seen = new Set();
-    for (const r of data.requirements) {
-      if (seen.has(r.id)) bad.push(`requirements: duplicate id ${r.id}`);
-      seen.add(r.id);
-    }
-  } else if (step === 'evidence') {
-    for (const item of data.items) {
-      if (!requirementIds.has(item.requirement_id)) bad.push(`evidence: unknown requirement ${item.requirement_id}`);
-      for (const id of item.fact_ids) fact(id, 'evidence');
-    }
-    const covered = new Set(data.items.map((i) => i.requirement_id));
-    for (const id of requirementIds) if (!covered.has(id)) bad.push(`evidence: requirement ${id} not covered`);
-  } else {
-    const record = (id, where) => {
-      if (!ids.facts.has(id) && !ids.entries.has(id) && !ids.skills?.has(id)) bad.push(`${where}: unknown id ${id}`);
-    };
-    for (const section of data.sections) {
-      for (const item of section.items) {
-        if (item.entry_id && !ids.entries.has(item.entry_id)) bad.push(`draft: unknown entry ${item.entry_id}`);
-        const allowed = item.entry_id ? new Set([item.entry_id, ...(ids.linked?.get(item.entry_id) ?? [])]) : null;
-        for (const b of item.bullets) {
-          for (const id of b.fact_ids) {
-            record(id, 'draft bullet');
-            if (allowed && ids.factEntry.has(id) && !allowed.has(ids.factEntry.get(id))) {
-              bad.push(`draft bullet: fact ${id} is not under (or linked to) entry ${item.entry_id}`);
-            }
-          }
-        }
-      }
-    }
-    for (const s of data.skills) for (const id of s.evidence_ids) record(id, 'draft skill');
-  }
-  return bad;
-}
 
 async function runVacancy({ engine, memory, vacancy, ids, signal }) {
   const started = Date.now();
