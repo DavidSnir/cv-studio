@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from job_hub.models import DiscoveryError, Job, SearchResult
+from job_hub.studio import StudioTracker
 
 JOB_FIELDS = tuple(field.name for field in fields(Job))
 APPLICATION_ID = 0x434A4801
@@ -27,7 +28,9 @@ def job_identity(job: Job):
 
 
 class Database:
-    def __init__(self, path: Path | str):
+    def __init__(self, path: Path | str, *, studio: Path | None = None):
+        """studio: tracking moves to studio.sqlite3 once the migration has created that file."""
+        self.studio = None
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         self.connection = sqlite3.connect(path)
@@ -82,8 +85,12 @@ class Database:
         """)
         self.connection.execute(f"PRAGMA application_id={APPLICATION_ID}")
         self.connection.execute("PRAGMA user_version=1")
+        if studio is not None and Path(studio).is_file():
+            self.studio = StudioTracker(studio, TRACK_STATUSES)
 
     def close(self):
+        if self.studio:
+            self.studio.close()
         self.connection.close()
 
     def begin_run(self, keywords, kind="search"):
@@ -204,6 +211,8 @@ class Database:
                     "UPDATE tracked_jobs SET title=?,company=? WHERE identity=?",
                     (title, company, identity),
                 )
+        if cursor.rowcount == 1 and self.studio:
+            self.studio.rename(identity, title, company)
         return cursor.rowcount == 1
 
     def mark_checked(self, identity):
@@ -279,6 +288,12 @@ class Database:
         """Record a dated status change; tracking rows keep a snapshot so they survive removal."""
         if status not in TRACK_STATUSES:
             raise ValueError("Unsupported tracking status")
+        if self.studio:
+            job = self.connection.execute(
+                "SELECT title,company,job_url,apply_url FROM jobs WHERE identity=?",
+                (identity,),
+            ).fetchone()
+            return self.studio.track(identity, job, status, event_date, note)
         with self.connection:
             if not self.connection.execute(
                 "SELECT 1 FROM tracked_jobs WHERE identity=?", (identity,)
@@ -302,6 +317,8 @@ class Database:
         return True
 
     def untrack(self, identity):
+        if self.studio:
+            return self.studio.untrack(identity)
         with self.connection:
             self.connection.execute("DELETE FROM tracking_events WHERE identity=?", (identity,))
             cursor = self.connection.execute(
@@ -310,6 +327,8 @@ class Database:
         return cursor.rowcount == 1
 
     def remove_event(self, event_id):
+        if self.studio:
+            return self.studio.remove_event(event_id)
         with self.connection:
             row = self.connection.execute(
                 "SELECT identity FROM tracking_events WHERE id=?", (event_id,)
@@ -327,6 +346,8 @@ class Database:
 
     def tracker(self):
         """Tracked jobs with their dated history; current status is the latest event."""
+        if self.studio:
+            return self.studio.tracker()
         items = {}
         for row in self.connection.execute("SELECT * FROM tracked_jobs"):
             items[row["identity"]] = {**dict(row), "events": []}

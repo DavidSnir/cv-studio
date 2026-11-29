@@ -35,22 +35,36 @@ export function importJobHub(studio, file) {
   }));
 }
 
+/**
+ * Records one row of Telegram's applications table. Safe to repeat: an event is added only when the
+ * state differs from the last one Telegram recorded. A confirmed submission also counts as applied.
+ */
+export function recordTelegramApplication(studio, a) {
+  studio.upsertJob({ identity: a.job_identity, company: a.company, title: a.title, url: a.job_url || null, apply_url: a.apply_url });
+  const id = studio.ensureApplication({
+    job_identity: a.job_identity, slug: a.slug, company: a.company, role: a.title, created_at: a.created_at,
+  });
+  if (a.resume_path || a.pdf_path) {
+    studio.addVersion(id, {
+      version: a.version, resume_path: a.resume_path, gaps_path: a.gaps_path, pdf_path: a.pdf_path,
+      pdf_sha256: a.pdf_hash, created_at: a.updated_at,
+    });
+  }
+  // Only on a change of state, so an event the user removed from the tracker is not added back.
+  const events = studio.events(id);
+  if (events.filter((e) => e.source === 'telegram' && e.status !== 'applied').at(-1)?.status !== a.state) {
+    studio.addEvent(id, { status: a.state, at: a.updated_at, note: a.message, source: 'telegram' });
+    if (a.state === 'submitted' && !events.some((e) => e.status === 'applied')) {
+      studio.addEvent(id, { status: 'applied', at: a.updated_at.slice(0, 10), note: 'Submitted from Telegram', source: 'telegram' });
+    }
+  }
+  return id;
+}
+
 /** Telegram: applications with their slug, current version, PDF and state. */
 export function importTelegram(studio, file) {
   readSource(file, (rows) => studio.transaction(() => {
-    for (const a of rows('applications')) {
-      studio.upsertJob({ identity: a.job_identity, company: a.company, title: a.title, url: a.job_url || null, apply_url: a.apply_url });
-      const id = studio.ensureApplication({
-        job_identity: a.job_identity, slug: a.slug, company: a.company, role: a.title, created_at: a.created_at,
-      });
-      if (a.resume_path || a.pdf_path) {
-        studio.addVersion(id, {
-          version: a.version, resume_path: a.resume_path, gaps_path: a.gaps_path, pdf_path: a.pdf_path,
-          pdf_sha256: a.pdf_hash, created_at: a.updated_at,
-        });
-      }
-      studio.addEvent(id, { status: a.state, at: a.updated_at, note: a.message, source: 'telegram' });
-    }
+    for (const a of rows('applications')) recordTelegramApplication(studio, a);
   }));
 }
 

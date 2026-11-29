@@ -5,7 +5,8 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 
-const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(HERE, '..', '..', '..');
 
 export function resolveStudioPath(env = process.env) {
   const dir = env.CV_STUDIO_DATA ? path.resolve(env.CV_STUDIO_DATA) : path.join(REPO_ROOT, 'data');
@@ -13,48 +14,38 @@ export function resolveStudioPath(env = process.env) {
 }
 
 // Numbered migrations; PRAGMA user_version holds how many have run. Never edit one that shipped.
-const MIGRATIONS = [`
-  CREATE TABLE jobs (
-    identity TEXT PRIMARY KEY, source TEXT, company TEXT, title TEXT NOT NULL,
-    url TEXT, apply_url TEXT, first_seen TEXT, last_seen TEXT
-  );
-  CREATE TABLE applications (
-    id INTEGER PRIMARY KEY, job_identity TEXT UNIQUE REFERENCES jobs(identity), slug TEXT UNIQUE,
-    company TEXT, role TEXT NOT NULL, created_at TEXT NOT NULL
-  );
-  CREATE TABLE resume_versions (
-    id INTEGER PRIMARY KEY, application_id INTEGER NOT NULL REFERENCES applications(id),
-    version INTEGER NOT NULL, resume_path TEXT, gaps_path TEXT, engine TEXT,
-    pdf_path TEXT, pdf_sha256 TEXT, created_at TEXT NOT NULL,
-    UNIQUE (application_id, version)
-  );
-  CREATE TABLE application_events (
-    id INTEGER PRIMARY KEY, application_id INTEGER NOT NULL REFERENCES applications(id),
-    status TEXT NOT NULL, at TEXT NOT NULL, note TEXT, source TEXT NOT NULL,
-    UNIQUE (application_id, status, at, source)
-  );
-  CREATE TABLE submission_attempts (
-    key TEXT PRIMARY KEY, application_id INTEGER REFERENCES applications(id),
-    resume_version_id INTEGER REFERENCES resume_versions(id), url TEXT, attempt_id TEXT NOT NULL,
-    state TEXT NOT NULL CHECK (state IN ('reserved','submitted','failed','needs_check')),
-    created_at TEXT NOT NULL, updated_at TEXT NOT NULL
-  );
-`];
+// Job Hub (Python) writes the same schema and refuses any other user_version: change both together.
+const MIGRATIONS = ['001.sql'].map((name) => fs.readFileSync(path.join(HERE, 'migrations', name), 'utf8'));
+
+/** Apps switch to the studio database only once the migration has created it. */
+export const studioExists = (filePath) => Boolean(filePath) && fs.existsSync(filePath);
+
+/** Opens, runs one piece of work and closes: other processes write the same file. */
+export function withStudio(filePath, work) {
+  const studio = openStudio({ path: filePath });
+  try {
+    return work(studio);
+  } finally {
+    studio.close();
+  }
+}
 
 export function openStudio({ path: filePath = resolveStudioPath(), now = () => new Date(), readOnly = false } = {}) {
   if (!readOnly) fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const db = new DatabaseSync(filePath, { readOnly });
-  db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
-  const version = db.prepare('PRAGMA user_version').get().user_version;
-  if (version > MIGRATIONS.length) {
-    db.close();
-    throw new Error('The studio database is newer than this version of CV Studio.');
-  }
-  if (!readOnly) {
-    db.exec('PRAGMA journal_mode=WAL');
-    for (let n = version; n < MIGRATIONS.length; n += 1) {
-      db.exec(`BEGIN IMMEDIATE; ${MIGRATIONS[n]}; PRAGMA user_version=${n + 1}; COMMIT;`);
+  try {
+    db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
+    const version = db.prepare('PRAGMA user_version').get().user_version;
+    if (version > MIGRATIONS.length) throw new Error('The studio database is newer than this version of CV Studio.');
+    if (!readOnly) {
+      db.exec('PRAGMA journal_mode=WAL');
+      for (let n = version; n < MIGRATIONS.length; n += 1) {
+        db.exec(`BEGIN IMMEDIATE; ${MIGRATIONS[n]}; PRAGMA user_version=${n + 1}; COMMIT;`);
+      }
     }
+  } catch (error) {
+    db.close();
+    throw error;
   }
 
   const stamp = () => now().toISOString();
@@ -84,18 +75,19 @@ export function openStudio({ path: filePath = resolveStudioPath(), now = () => n
 
   const findJobByUrl = (url) => get('SELECT * FROM jobs WHERE url=?', url) ?? null;
 
-  /** One application per job; the existing row is returned unchanged except for a missing slug. */
+  /** One application per job; an existing row only gains a job identity or slug it was missing. */
   function ensureApplication({ job_identity = null, slug = null, company = null, role, created_at = stamp() }) {
+    const slugged = slug ? get('SELECT * FROM applications WHERE slug=?', slug) : undefined;
+    // A shared slug only means the same application when the two do not name different jobs.
     const found = (job_identity && get('SELECT * FROM applications WHERE job_identity=?', job_identity))
-      || (slug && get('SELECT * FROM applications WHERE slug=?', slug));
+      || (slugged && (!job_identity || !slugged.job_identity) ? slugged : undefined);
     if (found) {
-      if (slug && !found.slug && !get('SELECT 1 FROM applications WHERE slug=?', slug)) {
-        run('UPDATE applications SET slug=? WHERE id=?', slug, found.id);
-      }
+      if (slug && !found.slug && !slugged) run('UPDATE applications SET slug=? WHERE id=?', slug, found.id);
+      if (job_identity && !found.job_identity) run('UPDATE applications SET job_identity=? WHERE id=?', job_identity, found.id);
       return found.id;
     }
     return Number(run('INSERT INTO applications(job_identity,slug,company,role,created_at) VALUES(?,?,?,?,?)',
-      job_identity, slug, company, role, created_at).lastInsertRowid);
+      job_identity, slugged ? null : slug, company, role, created_at).lastInsertRowid);
   }
 
   /** Status history is append-only; recording the same event twice is a no-op. */

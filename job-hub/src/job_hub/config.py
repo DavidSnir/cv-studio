@@ -10,6 +10,7 @@ from job_hub.models import DiscoveryError
 class Settings:
     api_key: str = field(default="", repr=False)
     database: Path = Path("data/jobs.sqlite3")
+    studio: Path | None = None
     country: str = "il"
     language: str = "en"
     search_interval: float = 1
@@ -38,6 +39,9 @@ class Settings:
             return cls(
                 api_key=os.getenv("SERPER_API_KEY", "").strip(),
                 database=Path(os.getenv("JOBHUB_DATABASE", "data/jobs.sqlite3")),
+                studio=Path(os.environ["JOBHUB_STUDIO"])
+                if os.environ.get("JOBHUB_STUDIO")
+                else None,
                 country=os.getenv("SERPER_COUNTRY", "il"),
                 language=os.getenv("SERPER_LANGUAGE", "en"),
                 search_interval=search_interval,

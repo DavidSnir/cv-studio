@@ -153,7 +153,7 @@ def dispatch(operation, payload, settings):
         if operation != "saved":
             raise PreviewError(404, "job_not_found", "This job is no longer in the saved database.")
         return {"jobs": [], "total": 0, "page": payload.get("page", 1), "page_size": 20}
-    with closing(Database(settings.database)) as database:
+    with closing(Database(settings.database, studio=settings.studio)) as database:
         if operation == "tracker":
             return {"items": database.tracker(), "statuses": list(TRACK_STATUSES)}
         if operation == "track":

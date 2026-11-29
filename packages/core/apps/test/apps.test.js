@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { importAttempts, importJobHub, importResumes, importTelegram, openStudio } from '../index.js';
+import { importAttempts, importJobHub, importResumes, importTelegram, openStudio, recordTelegramApplication } from '../index.js';
 
 // Databases must close before the folder is removed (Windows).
 const open_ = new Map();
@@ -114,4 +114,26 @@ test('a folder tracked in Job Hub joins that application instead of making a sec
   assert.equal(studio.counts().applications, 1);
   assert.equal(studio.listApplications()[0].id, id);
   assert.equal(studio.listApplications()[0].slug, 'acme-dev');
+});
+
+test('Telegram rows are recorded once per state change, and a submission counts as applied', (t) => {
+  const studio = open(temp(t));
+  const row = { job_identity: 'b'.repeat(64), slug: 's', title: 'Dev', company: 'Acme', state: 'drafting', created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z', version: 1 };
+  const id = recordTelegramApplication(studio, row);
+  recordTelegramApplication(studio, { ...row, updated_at: '2026-01-02T00:00:00.000Z' });
+  assert.equal(studio.events(id).length, 1);
+  const done = { ...row, state: 'submitted', updated_at: '2026-01-03T10:00:00.000Z' };
+  recordTelegramApplication(studio, done);
+  recordTelegramApplication(studio, { ...done, updated_at: '2026-01-04T10:00:00.000Z' });
+  assert.deepEqual(studio.events(id).map((e) => e.status).sort(), ['applied', 'drafting', 'submitted']);
+});
+
+test('the same folder name for two different jobs stays two applications', (t) => {
+  const studio = open(temp(t));
+  studio.upsertJob({ identity: 'one', title: 'Dev' });
+  studio.upsertJob({ identity: 'two', title: 'Dev' });
+  const first = studio.ensureApplication({ job_identity: 'one', slug: 'acme-dev', role: 'Dev' });
+  const second = studio.ensureApplication({ job_identity: 'two', slug: 'acme-dev', role: 'Dev' });
+  assert.notEqual(first, second);
+  assert.equal(studio.ensureApplication({ slug: 'acme-dev', role: 'Dev' }), first);
 });

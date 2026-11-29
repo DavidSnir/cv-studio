@@ -8,7 +8,7 @@ const fail = (status, code, message) => Object.assign(new Error(message), { stat
 const configuration = new Set(['SERPER_API_KEY', 'JOBHUB_DATABASE', 'SERPER_COUNTRY', 'SERPER_LANGUAGE',
   'SERPER_REQUEST_INTERVAL', 'JOBHUB_FETCH_INTERVAL', 'JOBHUB_QUERY_TEMPLATES']);
 
-async function environment(directory) {
+async function environment(directory, studioPath) {
   let values = {};
   try { values = parseEnv(await readFile(join(directory, '.env'), 'utf8')); }
   catch (error) { if (error.code !== 'ENOENT') throw fail(503, 'configuration', 'Check job-hub/.env locally.'); }
@@ -18,12 +18,15 @@ async function environment(directory) {
     if (key in process.env) inherited[key] = process.env[key];
     else if (key in values) inherited[key] = values[key];
   }
+  // Set only by this server, never by .env or the shell: Job Hub tracks there once the file exists.
+  delete inherited.JOBHUB_STUDIO;
+  if (studioPath) inherited.JOBHUB_STUDIO = studioPath;
   return { ...inherited, PYTHONUNBUFFERED: '1' };
 }
 
-export function createJobSearchRunner(directory) {
+export function createJobSearchRunner(directory, { studioPath = null } = {}) {
   return async (operation, payload, { signal } = {}) => {
-    const env = await environment(directory);
+    const env = await environment(directory, studioPath);
     if (signal?.aborted) throw fail(409, 'interrupted', 'Search connection closed. Reload saved jobs before retrying.');
     return new Promise((resolve, reject) => {
       const python = join(directory, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
@@ -161,8 +164,10 @@ export function createJobSearchLibrary(directory, { run = createJobSearchRunner(
   };
 }
 
-export function jobSearchPlugin(directory) {
-  return { name: 'local-job-search',
-    configureServer(server) { server.middlewares.use(createJobSearchLibrary(directory)); },
-    configurePreviewServer(server) { server.middlewares.use(createJobSearchLibrary(directory)); } };
+export function jobSearchPlugin(directory, { studioPath = null } = {}) {
+  // Braces matter: Vite calls whatever configureServer returns.
+  const configure = (server) => {
+    server.middlewares.use(createJobSearchLibrary(directory, { run: createJobSearchRunner(directory, { studioPath }) }));
+  };
+  return { name: 'local-job-search', configureServer: configure, configurePreviewServer: configure };
 }

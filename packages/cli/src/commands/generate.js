@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createClaudeCliEngine, createOpenCodeEngine, parseModelRef } from '@cv-studio/core/engine';
+import { resolveStudioPath, studioExists, withStudio } from '@cv-studio/core/apps';
 import { generate } from '@cv-studio/core/generate';
 import { CliError, UsageError, dbPathFrom, openExisting } from '../cli.js';
 
@@ -78,6 +79,26 @@ export async function createEngine(values, env) {
   return createOpenCodeEngine({ client, model });
 }
 
+// Only versions in the studio's own resume folder are tracked; scratch output stays out.
+function record(result, vacancy, outRoot, engineName, io) {
+  const studioPath = resolveStudioPath(io.env);
+  if (outRoot !== path.join(REPO_ROOT, 'agent', 'resumes') || !studioExists(studioPath)) return;
+  const folder = path.resolve(result.directory);
+  const version = Number(/^v(\d+)$/.exec(path.basename(folder))?.[1]);
+  try {
+    withStudio(studioPath, (studio) => studio.transaction(() => {
+      const id = studio.ensureApplication({
+        job_identity: null, slug: path.basename(path.dirname(folder)), company: vacancy.company, role: vacancy.role,
+      });
+      studio.addVersion(id, {
+        version, resume_path: path.join(folder, 'resume.md'), gaps_path: path.join(folder, 'gaps.md'), engine: engineName,
+      });
+    }));
+  } catch (error) {
+    io.err(`The resume was written but not recorded in the application database: ${error.message}\n`);
+  }
+}
+
 async function loadMeasureFit() {
   const module = await import(pathToFileURL(path.join(REPO_ROOT, 'cv-preview', 'cli', 'measure-fit.js')).href);
   return ({ markdown }) => module.measureFit({ markdown });
@@ -117,6 +138,7 @@ export const generateCommand = {
     } finally {
       memory.close();
     }
+    if (result.status === 'ok') record(result, vacancy, outRoot, values.engine ?? 'opencode', io);
     if (values.json) io.out(`${JSON.stringify(result)}\n`);
     else if (result.status === 'ok') {
       io.out(`Written: ${result.directory}\n`);

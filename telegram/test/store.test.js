@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { withStudio } from '../../packages/core/apps/index.js';
 import { openStore } from '../src/store.js';
 import { identity } from './helpers.js';
 
@@ -198,4 +200,21 @@ test('restart recovery marks every interrupted operation for manual verification
   assert.equal(store.application(awaiting.id).state, 'pdf_ready');
   assert.equal(store.application(revision.id).state, 'pdf_ready');
   assert.equal(store.application(submitted.id).state, 'submitted');
+});
+
+test('applications are copied to the studio database only when it exists', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'cv-tg-studio-'));
+  const studioPath = join(dir, 'studio.sqlite3');
+  const warnings = [];
+  const store = openStore(join(dir, 'telegram.sqlite3'), { studioPath, logger: { warn: (m) => warnings.push(m) } });
+  t.after(() => { store.close(); rmSync(dir, { recursive: true, force: true }); });
+  const app = store.createApplication({ jobIdentity: 'c'.repeat(64), slug: 'acme-dev', version: 1, title: 'Dev', company: 'Acme', jobUrl: 'https://example.com/j' });
+  assert.equal(existsSync(studioPath), false);
+  withStudio(studioPath, () => {});
+  store.updateApplication(app.id, { state: 'submitted' });
+  const events = withStudio(studioPath, (studio) => studio.events(studio.listApplications()[0].id));
+  assert.deepEqual(events.map((e) => e.status).sort(), ['applied', 'submitted']);
+  writeFileSync(studioPath, 'not a database');
+  assert.equal(store.updateApplication(app.id, { state: 'cancelled' }).state, 'cancelled');
+  assert.equal(warnings.length, 1);
 });

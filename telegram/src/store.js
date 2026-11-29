@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { recordTelegramApplication, studioExists, withStudio } from '../../packages/core/apps/index.js';
 
 const applicationColumns = new Set([
   'slug', 'version', 'session_id', 'title', 'company', 'job_url', 'apply_url',
@@ -18,7 +19,7 @@ function requireIdentity(identity) {
   return identity;
 }
 
-export function openStore(path) {
+export function openStore(path, { studioPath = null, logger = console } = {}) {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(path);
   db.exec(`
@@ -122,6 +123,23 @@ export function openStore(path) {
     }
   }
 
+  // Applications are copied to studio.sqlite3 so the tracker shows them. The bot's own table drives its
+  // flows, so a failed copy is reported and never stops one. `cvs apps import` repairs a gap.
+  function share(rows) {
+    if (!rows.length || !studioExists(studioPath)) return;
+    try {
+      withStudio(studioPath, (studio) => studio.transaction(() => {
+        for (const row of rows) recordTelegramApplication(studio, row);
+      }));
+    } catch (error) {
+      logger.warn?.(`The application database was not updated: ${error.message}`);
+    }
+  }
+  const shared = (row) => {
+    if (row) share([row]);
+    return row;
+  };
+
   return {
     close() { db.close(); },
 
@@ -197,7 +215,7 @@ export function openStore(path) {
       const stamp = nowIso();
       insertApplication.run(requireIdentity(jobIdentity), slug, version, sessionId, title, company, jobUrl,
         applyUrl, null, null, null, null, null, state, null, stamp, stamp);
-      return applicationForJob.get(jobIdentity);
+      return shared(applicationForJob.get(jobIdentity));
     },
     updateApplication(id, patch, updatedAt = nowIso()) {
       const entries = Object.entries(patch).filter(([key]) => applicationColumns.has(key));
@@ -205,7 +223,7 @@ export function openStore(path) {
       const assignments = entries.map(([key]) => `${key}=?`).join(',');
       db.prepare(`UPDATE applications SET ${assignments},updated_at=? WHERE id=?`)
         .run(...entries.map(([, value]) => value), updatedAt, Number(id));
-      return applicationById.get(Number(id)) || null;
+      return shared(applicationById.get(Number(id)) || null);
     },
     applicationSlugs() {
       return db.prepare('SELECT slug,job_identity FROM applications').all();
@@ -282,6 +300,7 @@ export function openStore(path) {
         .run('The bot restarted before submission. Approve the PDF again to apply.', now).changes;
       report.applications += db.prepare(`UPDATE applications SET state='drafting_failed',message=?,updated_at=?
         WHERE state='drafting'`).run('The bot restarted before this draft finished. Use Draft a Resume for a new version.', now).changes;
+      share(db.prepare('SELECT * FROM applications').all());
       return report;
     },
   };

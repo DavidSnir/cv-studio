@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { studioExists, withStudio } from '@cv-studio/core/apps';
 import { applicationError as fail, comeetPosting, openComeetForm } from './comeet-form.js';
 
 const prefix = '/__cv-preview/applications';
@@ -34,7 +35,7 @@ export function validateApplication(schema, answers, pdf) {
 }
 
 // Only attempt metadata is durable. Never persist answers, PDF bytes, filenames, cookies, or iframe tokens.
-export function createAttemptStore(directory) {
+export function createAttemptStore(directory, { studioPath = null } = {}) {
   const pathFor = (key) => {
     if (!/^[a-f0-9]{64}$/.test(key)) throw fail(500, 'Invalid local attempt identity.');
     return join(directory, `application-attempt-${key}.json`);
@@ -51,9 +52,45 @@ export function createAttemptStore(directory) {
       throw fail(503, 'The local application-attempt record is unavailable. Resolve it before submitting; do not retry an uncertain application.');
     }
   }
+  // Once migrated, attempts are also rows in studio.sqlite3, shared with the tracker. The file stays:
+  // either one blocks a second submission, even if this version of CV Studio is rolled back.
+  function inStudio(work) {
+    if (!studioExists(studioPath)) return null;
+    try {
+      return withStudio(studioPath, work);
+    } catch (error) {
+      if (error.status) throw error;
+      throw fail(503, 'The application database is unavailable. Resolve it before submitting; do not retry an uncertain application.');
+    }
+  }
+  const other = () => fail(409, 'Another attempt owns this application. Do not resubmit.');
   return {
-    async find(key) { return read(key); },
+    async find(key) {
+      const file = await read(key);
+      if (file?.state === 'submitted') return file;
+      const row = inStudio((studio) => studio.findSubmission(key));
+      if (!row) return file;
+      return { key, id: row.attempt_id, url: row.url, state: row.state === 'submitted' ? 'submitted' : 'unknown' };
+    },
     async save(record) {
+      inStudio((studio) => {
+        const { key, id: attempt_id, url, state } = record;
+        if (state === 'unknown') {
+          if (!studio.reserveSubmission({ key, attempt_id, url })) throw other();
+          return;
+        }
+        if (studio.findSubmission(key)?.attempt_id !== attempt_id) {
+          if (!studio.reserveSubmission({ key, attempt_id, url })) throw other();
+        }
+        studio.finishSubmission({ key, attempt_id, state: 'submitted' });
+        const job = studio.findJobByUrl(url);
+        if (job) {
+          const id = studio.ensureApplication({ job_identity: job.identity, company: job.company, role: job.title });
+          if (!studio.events(id).some((e) => e.status === 'applied')) {
+            studio.addEvent(id, { status: 'applied', at: record.at.slice(0, 10), note: 'Submitted from CV Studio', source: 'application' });
+          }
+        }
+      });
       await mkdir(directory, { recursive: true, mode: 0o700 });
       const path = pathFor(record.key);
       if (record.state === 'unknown') {
@@ -70,7 +107,7 @@ export function createAttemptStore(directory) {
   };
 }
 
-export function createApplicationService(directory, { open = openComeetForm, store = createAttemptStore(directory), ttl = 15 * 60_000 } = {}) {
+export function createApplicationService(directory, { open = openComeetForm, studioPath = null, store = createAttemptStore(directory, { studioPath }), ttl = 15 * 60_000 } = {}) {
   let session = null;
   let busy = false;
   let expiry;
@@ -208,9 +245,9 @@ export function createApplicationLibrary(directory, { service = createApplicatio
   };
 }
 
-export function jobApplicationPlugin(directory) {
+export function jobApplicationPlugin(directory, { studioPath = null } = {}) {
   function configure(server) {
-    const service = createApplicationService(directory);
+    const service = createApplicationService(directory, { studioPath });
     server.middlewares.use(createApplicationLibrary(directory, { service }));
     server.httpServer?.once('close', () => service.close());
   }

@@ -2,9 +2,11 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, request as httpRequest } from 'node:http';
 import { once } from 'node:events';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { withStudio } from '@cv-studio/core/apps';
 import { chromium } from 'playwright';
 import { comeetPosting, inspectForm, openComeetForm, requestPolicy } from '../server/comeet-form.js';
 import { createApplicationLibrary, createApplicationService, createAttemptStore, maxPdfBytes, validateApplication } from '../server/job-application.js';
@@ -289,4 +291,32 @@ test('DOM inspection flags unsupported widgets and hidden required questions rat
     await page.setContent('<form id="applyForm"><input type="file" name="cv"><div class="iti"><button class="iti__selected-country" role="combobox">Country</button><input type="tel" name="phone"></div></form>');
     assert.deepEqual((await page.evaluate(inspectForm)).unsupported, []);
   } finally { await browser.close(); }
+});
+
+test('with a migrated database an attempt blocks from either the file or the row', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'cv-attempts-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const studioPath = join(dir, 'studio.sqlite3');
+  const key = 'a'.repeat(64);
+  const record = { key, id: 'one', url: 'https://example.com/job', state: 'unknown', at: '2026-01-02T03:04:05.000Z' };
+
+  // Without the database file nothing is created.
+  const before = createAttemptStore(join(dir, 'files'), { studioPath });
+  assert.equal(await before.find(key), null);
+  assert.equal(existsSync(studioPath), false);
+
+  withStudio(studioPath, (studio) => studio.upsertJob({ identity: 'job', title: 'Dev', url: record.url }));
+  const store = createAttemptStore(join(dir, 'files'), { studioPath });
+  await store.save(record);
+  await assert.rejects(store.save({ ...record, id: 'two' }), /Another attempt/);
+  // The row alone still blocks, as after a lost file.
+  assert.equal((await createAttemptStore(join(dir, 'other'), { studioPath }).find(key)).state, 'unknown');
+  await store.save({ ...record, state: 'submitted' });
+  await store.save({ ...record, state: 'submitted' });
+  assert.equal((await store.find(key)).state, 'submitted');
+  const events = withStudio(studioPath, (studio) => studio.events(studio.listApplications()[0].id));
+  assert.deepEqual(events.map((e) => [e.status, e.at]), [['applied', '2026-01-02']]);
+
+  await writeFile(studioPath, 'not a database');
+  await assert.rejects(createAttemptStore(join(dir, 'broken'), { studioPath }).find(key), /unavailable/);
 });
