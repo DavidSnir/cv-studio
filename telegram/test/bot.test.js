@@ -764,18 +764,33 @@ test('a requested change survives a restart; an approval waiting for the profile
   assert.equal(first.store.application(other.id).state, 'pdf_ready');
 });
 
-test('a question left unanswered for a day no longer takes the next message', () => {
+test('a setup answer given days later after a restart still goes to the wizard, never to a model', async (t) => {
+  const first = await harness(t);
+  await seedApplication(first.store, { state: 'drafting_failed' });
+  await first.update({ text: '/setup' });
+  await first.update({ text: 'Dana' });
+  const later = Date.now() + 3 * 24 * 60 * 60_000;
+  t.mock.method(Date, 'now', () => later);
+  // The harness agent throws on any turn, and no draft may start from this answer.
+  const second = await harness(t, { restartOf: first });
+  await second.update({ text: 'Levi' });
+  assert.match(second.lastSent(), /^Email/);
+  assert.equal(first.store.applications()[0].state, 'drafting_failed');
+  assert.equal(first.store.applications()[0].version, 1);
+});
+
+test('only the requirements given to /new are kept across a restart', () => {
   const settings = new Map();
   const store = {
     getSetting: (key) => settings.get(key) ?? null,
     setSetting: (key, value) => settings.set(key, value),
     clearSetting: (key) => settings.delete(key),
   };
-  let time = 0;
-  const flow = createFlowState(store, { now: () => time });
-  flow.awaitingNewVacancy = true;
-  flow.setVacancy('x', 'text');
-  time = 25 * 60 * 60_000;
-  assert.equal(flow.awaitingNewVacancy, false);
-  assert.equal(flow.vacancy('x'), 'text');
+  const first = createFlowState(store);
+  first.setVacancy('saved-job', 'pasted');
+  first.keepVacancy('new-draft', 'requirements');
+  assert.equal(first.vacancy('saved-job'), 'pasted');
+  const second = createFlowState(store);
+  assert.equal(second.vacancy('saved-job'), undefined);
+  assert.equal(second.vacancy('new-draft'), 'requirements');
 });

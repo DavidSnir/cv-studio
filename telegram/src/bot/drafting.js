@@ -129,7 +129,7 @@ export function createDrafting({ bot, config, store, jobHub, agent, chat, flow, 
         existing: store.applicationSlugs(),
       });
       const version = await nextVersion(config.agentDir, slug);
-      flow.setVacancy(identity, description);
+      flow.keepVacancy(identity, description);
       let app = store.createApplication({
         jobIdentity: identity,
         slug,

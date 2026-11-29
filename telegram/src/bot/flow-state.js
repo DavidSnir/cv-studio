@@ -1,21 +1,19 @@
 // What the bot is waiting for the user to type, kept in its own database so a restart does not lose it.
+// Nothing here expires: a late answer to /setup must still go to the wizard, never to a drafting model.
 // Approvals are deliberately not here: after a restart nothing is submitted without approving again.
 import { ProfileWizard } from '../profile.js';
 
-const day = 24 * 60 * 60_000;
-
-export function createFlowState(store, { now = Date.now } = {}) {
-  // A forgotten question must not swallow a message days later.
+export function createFlowState(store) {
+  const pasted = new Map();
   function read(name) {
     try {
-      const saved = JSON.parse(store.getSetting(`flow:${name}`) ?? 'null');
-      return saved && now() - saved.at < day ? saved.value : null;
+      return JSON.parse(store.getSetting(`flow:${name}`) ?? 'null');
     } catch {
       return null;
     }
   }
   function write(name, value) {
-    if (value) store.setSetting(`flow:${name}`, JSON.stringify({ at: now(), value }));
+    if (value) store.setSetting(`flow:${name}`, JSON.stringify(value));
     else store.clearSetting(`flow:${name}`);
   }
   return {
@@ -33,8 +31,10 @@ export function createFlowState(store, { now = Date.now } = {}) {
       return wizard;
     },
     set wizard(wizard) { write('wizard', wizard && { draft: wizard.draft, index: wizard.index }); },
-    // A pasted description serves its application's later revisions too, so it does not expire.
-    vacancy: (identity) => store.getSetting(`vacancy:${identity}`) ?? undefined,
-    setVacancy: (identity, text) => store.setSetting(`vacancy:${identity}`, text),
+    vacancy: (identity) => pasted.get(identity) ?? store.getSetting(`vacancy:${identity}`) ?? undefined,
+    // A description pasted for a saved job lasts until restart, so a wrong paste is not permanent.
+    setVacancy: (identity, text) => pasted.set(identity, text),
+    // The requirements given to /new exist nowhere else and later revisions need them.
+    keepVacancy: (identity, text) => store.setSetting(`vacancy:${identity}`, text),
   };
 }

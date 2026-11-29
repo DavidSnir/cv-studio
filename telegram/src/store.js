@@ -297,7 +297,7 @@ export function openStore(path, { studioPath = null, logger = console } = {}) {
         WHERE state='applying'`).run('The bot stopped during application submission. Verify the attempt with the employer; do not resubmit.', now).changes;
       // A change request the bot is still waiting for survives; approvals never do.
       let waiting = 0;
-      try { waiting = JSON.parse(setting.get('flow:pendingRevision')?.value ?? 'null')?.value?.appId ?? 0; } catch {}
+      try { waiting = JSON.parse(setting.get('flow:pendingRevision')?.value ?? 'null')?.appId ?? 0; } catch {}
       report.applications += db.prepare(`UPDATE applications SET state='pdf_ready',message=?,updated_at=?
         WHERE state IN ('approved','awaiting_profile','revision_requested') AND NOT (state='revision_requested' AND id=?)`)
         .run('The bot restarted before submission. Approve the PDF again to apply.', now, waiting).changes;
