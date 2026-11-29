@@ -168,6 +168,7 @@ test('claude-cli engine: maps limit, auth and missing binary errors', async () =
   const run = (result) => createClaudeCliEngine({ runner: async () => result })
     .complete({ system: 's', prompt: 'p', schema }).catch((e) => e.code);
   assert.equal(await run({ code: 1, stderr: '', stdout: JSON.stringify({ is_error: true, result: 'Claude usage limit reached' }) }), 'quota');
+  assert.equal(await run({ code: 1, stderr: "You've hit your session limit", stdout: '' }), 'quota');
   assert.equal(await run({ code: 1, stderr: 'Not logged in', stdout: '' }), 'auth');
   const missing = createClaudeCliEngine({ runner: async () => { throw new EngineError('unavailable'); } });
   assert.equal(await missing.complete({ system: 's', prompt: 'p', schema }).catch((e) => e.code), 'unavailable');

@@ -306,7 +306,7 @@ function claudeFailure({ code, stdout, stderr }) {
   try { parsed = JSON.parse(stdout); } catch { /* not JSON */ }
   const text = `${parsed?.result ?? ''} ${stderr}`.toLowerCase();
   if (parsed && !parsed.is_error && code === 0) return null;
-  if (/usage limit|rate limit|limit reached|overloaded|429|quota/.test(text)) return new EngineError('quota');
+  if (/usage limit|rate limit|limit reached|session limit|hit your[^.]*limit|overloaded|429|quota/.test(text)) return new EngineError('quota');
   if (/not logged in|log ?in|authenticat|invalid api key|401|403|unauthori/.test(text)) return new EngineError('auth');
   return new EngineError('model_error');
 }

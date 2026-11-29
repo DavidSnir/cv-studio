@@ -82,6 +82,8 @@ export function openStudio({ path: filePath = resolveStudioPath(), now = () => n
     identity, source, company, title, url, apply_url, first_seen, last_seen);
   }
 
+  const findJobByUrl = (url) => get('SELECT * FROM jobs WHERE url=?', url) ?? null;
+
   /** One application per job; the existing row is returned unchanged except for a missing slug. */
   function ensureApplication({ job_identity = null, slug = null, company = null, role, created_at = stamp() }) {
     const found = (job_identity && get('SELECT * FROM applications WHERE job_identity=?', job_identity))
@@ -143,7 +145,7 @@ export function openStudio({ path: filePath = resolveStudioPath(), now = () => n
   }
 
   return {
-    transaction, upsertJob, ensureApplication, addEvent, addVersion, reserveSubmission, finishSubmission,
+    transaction, upsertJob, findJobByUrl, ensureApplication, addEvent, addVersion, reserveSubmission, finishSubmission,
     findSubmission, listApplications, events, counts, close: () => db.close(),
   };
 }

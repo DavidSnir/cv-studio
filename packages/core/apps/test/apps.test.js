@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { importAttempts, importJobHub, importTelegram, openStudio } from '../index.js';
+import { importAttempts, importJobHub, importResumes, importTelegram, openStudio } from '../index.js';
 
 // Databases must close before the folder is removed (Windows).
 const open_ = new Map();
@@ -82,4 +82,36 @@ test('an unreadable attempt record stops the import', (t) => {
   const dir = temp(t);
   fs.writeFileSync(path.join(dir, `application-attempt-${KEY}.json`), 'not json');
   assert.throws(() => importAttempts(open(dir), dir), /unreadable/);
+});
+
+test('resume folders attach to the application with the same slug; incomplete versions are skipped', (t) => {
+  const dir = temp(t);
+  sources(dir);
+  const studio = open(dir);
+  importTelegram(studio, path.join(dir, 'telegram.sqlite3'));
+  const write = (folder, files) => {
+    fs.mkdirSync(path.join(dir, 'resumes', folder), { recursive: true });
+    for (const file of files) fs.writeFileSync(path.join(dir, 'resumes', folder, file), '---\nrole: "Dev"\nengine: "m"\n---\n');
+  };
+  write('acme-dev/v1', ['resume.md', 'gaps.md']);
+  write('other-role/v1', ['resume.md']);
+  write('solo-job/v3', ['resume.md', 'gaps.md']);
+  importResumes(studio, path.join(dir, 'resumes'));
+  importResumes(studio, path.join(dir, 'resumes'));
+  assert.equal(studio.counts().applications, 2);
+  assert.equal(studio.counts().resume_versions, 3);
+  assert.equal(studio.listApplications().find((a) => a.slug === 'solo-job').version, 3);
+});
+
+test('a folder tracked in Job Hub joins that application instead of making a second one', (t) => {
+  const dir = temp(t);
+  const studio = open(dir);
+  studio.upsertJob({ identity: 'r1', source: 'resume', title: 'Edited title', url: 'resume://agent/resumes/acme-dev' });
+  const id = studio.ensureApplication({ job_identity: 'r1', role: 'Edited title' });
+  fs.mkdirSync(path.join(dir, 'resumes', 'acme-dev', 'v1'), { recursive: true });
+  for (const file of ['resume.md', 'gaps.md']) fs.writeFileSync(path.join(dir, 'resumes', 'acme-dev', 'v1', file), 'x');
+  importResumes(studio, path.join(dir, 'resumes'));
+  assert.equal(studio.counts().applications, 1);
+  assert.equal(studio.listApplications()[0].id, id);
+  assert.equal(studio.listApplications()[0].slug, 'acme-dev');
 });

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { importAttempts, importJobHub, importTelegram, openStudio, resolveStudioPath } from '@cv-studio/core/apps';
+import { importAttempts, importJobHub, importResumes, importTelegram, openStudio, resolveStudioPath } from '@cv-studio/core/apps';
 import { CliError } from '../cli.js';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
@@ -16,6 +16,7 @@ prints the counts and discards it.
   --jobhub <db>     Job Hub database (default job-hub/data/jobs.sqlite3)
   --telegram <db>   Telegram state database (default telegram/.local/telegram.sqlite3)
   --attempts <dir>  Attempt files (default cv-preview/.local)
+  --resumes <dir>   Resume version folders (default agent/resumes)
   --db <path>       Target database (default <CV_STUDIO_DATA or data>/studio.sqlite3)
   --commit          Write the target database
 `;
@@ -23,7 +24,7 @@ prints the counts and discards it.
 export const appsImportCommand = {
   spec: {
     options: {
-      jobhub: { type: 'string' }, telegram: { type: 'string' }, attempts: { type: 'string' }, db: { type: 'string' },
+      jobhub: { type: 'string' }, telegram: { type: 'string' }, attempts: { type: 'string' }, resumes: { type: 'string' }, db: { type: 'string' },
       commit: { type: 'boolean' },
     },
     positionals: { max: 0 },
@@ -33,6 +34,8 @@ export const appsImportCommand = {
     const sources = [
       ['Job Hub', values.jobhub ?? path.join(REPO_ROOT, 'job-hub', 'data', 'jobs.sqlite3'), importJobHub],
       ['Telegram', values.telegram ?? path.join(REPO_ROOT, 'telegram', '.local', 'telegram.sqlite3'), importTelegram],
+      // after Telegram, so its slugs already name the applications
+      ['Resumes', values.resumes ?? path.join(REPO_ROOT, 'agent', 'resumes'), importResumes],
       ['Attempts', values.attempts ?? path.join(REPO_ROOT, 'cv-preview', '.local'), importAttempts],
     ];
     const scratch = values.commit ? null : fs.mkdtempSync(path.join(os.tmpdir(), 'cvs-apps-'));

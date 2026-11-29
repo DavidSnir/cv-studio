@@ -73,3 +73,46 @@ export function importAttempts(studio, directory) {
     studio.finishSubmission({ key, attempt_id: record.id, state: record.state === 'submitted' ? 'submitted' : 'needs_check' });
   }
 }
+
+const titleCase = (slug) => slug.split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+
+// company and role from the pipeline's front matter; older reports have none.
+function frontMatter(file) {
+  const values = {};
+  if (!fs.existsSync(file)) return values;
+  const text = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+  for (const line of /^---\n([\s\S]*?)\n---\n/.exec(text)?.[1].split('\n') ?? []) {
+    const at = line.indexOf(': ');
+    try { values[line.slice(0, at)] = JSON.parse(line.slice(at + 2)); } catch { /* not a JSON value */ }
+  }
+  return values;
+}
+
+/** Version folders under agent/resumes. Only complete versions (both files) are recorded. */
+export function importResumes(studio, root) {
+  if (!fs.existsSync(root)) return;
+  const folders = (dir) => fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
+  studio.transaction(() => {
+    for (const slug of folders(root)) {
+      const versions = folders(path.join(root, slug))
+        .map((name) => ({ n: Number(/^v(\d+)$/.exec(name)?.[1]), dir: path.join(root, slug, name) }))
+        .filter(({ n, dir }) => n && fs.existsSync(path.join(dir, 'resume.md')) && fs.existsSync(path.join(dir, 'gaps.md')))
+        .sort((a, b) => a.n - b.n);
+      if (!versions.length) continue;
+      const latest = frontMatter(path.join(versions.at(-1).dir, 'gaps.md'));
+      const created = (dir) => fs.statSync(path.join(dir, 'resume.md')).mtime.toISOString();
+      // Job Hub's importer records each folder as a job under this URL, with the title the user may have edited.
+      const job = studio.findJobByUrl(`resume://agent/resumes/${slug}`);
+      const id = studio.ensureApplication({
+        job_identity: job?.identity ?? null, slug, company: job?.company ?? latest.company ?? null,
+        role: job?.title ?? latest.role ?? titleCase(slug), created_at: created(versions[0].dir),
+      });
+      for (const { n, dir } of versions) {
+        studio.addVersion(id, {
+          version: n, resume_path: path.join(dir, 'resume.md'), gaps_path: path.join(dir, 'gaps.md'),
+          engine: frontMatter(path.join(dir, 'gaps.md')).engine ?? null, created_at: created(dir),
+        });
+      }
+    }
+  });
+}
