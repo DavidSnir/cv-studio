@@ -1,22 +1,4 @@
-const endpoint = '/__cv-preview/jobs';
-
-async function api(route, payload) {
-  const response = await fetch(endpoint + route, {
-    method: payload === undefined ? 'GET' : 'POST',
-    cache: 'no-store',
-    credentials: 'same-origin',
-    headers: {
-      'X-CV-Studio': 'job-search',
-      ...(payload === undefined ? {} : { 'Content-Type': 'application/json' }),
-    },
-    ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
-  });
-  if (!response.headers.get('content-type')?.includes('application/json'))
-    throw new Error('Resume tracker requires the local npm run dev or npm run preview server.');
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || 'Resume tracker request failed.');
-  return result;
-}
+import { jobsApi } from './jobs-api.js';
 
 const todayStr = () => new Date().toLocaleDateString('en-CA');
 const fmtDay = (v) => {
@@ -37,8 +19,8 @@ export function initResumeTracker() {
     tbody.replaceChildren();
     try {
       const [savedData, trackerData] = await Promise.all([
-        api('/saved?source=resume'),
-        api('/tracker'),
+        jobsApi('/saved?source=resume'),
+        jobsApi('/tracker'),
       ]);
       const trackerMap = new Map(trackerData.items.map((item) => [item.identity, item]));
       const jobs = savedData.jobs;
@@ -133,7 +115,7 @@ export function initResumeTracker() {
         if (!title) return;
         save.disabled = true;
         try {
-          const result = await api('/rename', { identity: job.identity, title, company: companyInput.value.trim() });
+          const result = await jobsApi('/rename', { identity: job.identity, title, company: companyInput.value.trim() });
           job.title = result.title;
           job.company = result.company;
           roleText.textContent = result.title;
@@ -220,7 +202,7 @@ export function initResumeTracker() {
       saveBtn.disabled = true;
       msg.textContent = '…';
       try {
-        await api('/track', {
+        await jobsApi('/track', {
           identity: job.identity,
           status: sel.value,
           event_date: dateInput.value,

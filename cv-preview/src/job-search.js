@@ -1,7 +1,7 @@
 import DOMPurify from 'dompurify';
 import './job-search.css';
+import { jobsApi } from './jobs-api.js';
 
-const endpoint = '/__cv-preview/jobs';
 const node = (tag, text, className) => {
   const element = document.createElement(tag);
   if (text !== undefined) element.textContent = text;
@@ -44,17 +44,6 @@ function content(html) {
   return container;
 }
 
-async function api(route, payload) {
-  const response = await fetch(endpoint + route, { method: payload === undefined ? 'GET' : 'POST',
-    cache: 'no-store', credentials: 'same-origin',
-    headers: { 'X-CV-Studio': 'job-search', ...(payload === undefined ? {} : { 'Content-Type': 'application/json' }) },
-    ...(payload === undefined ? {} : { body: JSON.stringify(payload) }) });
-  if (!response.headers.get('content-type')?.includes('application/json')) throw new Error('Job search requires the local CV Studio server (make on).');
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || 'Job search could not complete this request.');
-  return result;
-}
-
 // Asks for the running search until it ends. A missed poll is retried; the search keeps running.
 async function finished(run, onProgress) {
   let misses = 0;
@@ -63,7 +52,7 @@ async function finished(run, onProgress) {
     onProgress(current);
     await new Promise((resolve) => setTimeout(resolve, 2000));
     try {
-      const next = (await api('/run')).run;
+      const next = (await jobsApi('/run')).run;
       if (next?.id !== run.id) break;
       current = next;
       misses = 0;
@@ -150,7 +139,7 @@ export function initJobSearch() {
     form.addEventListener('submit', async (event) => {
       event.preventDefault(); submit.disabled = true; message.textContent = 'Saving…';
       try {
-        tracker = await api('/track', { identity, status: statusSelect.value, event_date: dateInput.value, note: noteInput.value.trim() });
+        tracker = await jobsApi('/track', { identity, status: statusSelect.value, event_date: dateInput.value, note: noteInput.value.trim() });
         refreshBadges(); onChange();
       } catch (error) { message.textContent = error.message; submit.disabled = false; }
     });
@@ -165,7 +154,7 @@ export function initJobSearch() {
         drop.setAttribute('aria-label', `Remove ${words(entry.status)} entry from ${day(entry.event_date)}`);
         drop.addEventListener('click', async () => {
           if (!window.confirm('Remove this tracker entry?')) return;
-          try { tracker = await api('/untrack', { identity, event_id: entry.id }); refreshBadges(); onChange(); }
+          try { tracker = await jobsApi('/untrack', { identity, event_id: entry.id }); refreshBadges(); onChange(); }
           catch (error) { message.textContent = error.message; }
         });
         row.append(drop); timeline.append(row);
@@ -197,7 +186,7 @@ export function initJobSearch() {
     for (const card of results.querySelectorAll('.js-card')) card.setAttribute('aria-pressed', String(card.dataset.identity === identity));
     detail.replaceChildren(node('p', 'Loading saved job details…'));
     try {
-      const job = await api(`/detail/${encodeURIComponent(identity)}`);
+      const job = await jobsApi(`/detail/${encodeURIComponent(identity)}`);
       if (version !== detailVersion) return;
       const heading = node('h2', job.title); heading.dir = 'auto';
       detail.replaceChildren(node('span', job.company || 'Employer not published', 'js-company'), heading,
@@ -226,7 +215,7 @@ export function initJobSearch() {
         if (searching || removing || !window.confirm(`Remove “${job.title}” from saved opportunities? This only deletes the local record. A future search may find it again.`)) return;
         removing = true; buttons(); removalStatus.textContent = 'Removing saved opportunity…';
         try {
-          await api('/remove', { identity: job.identity, removal_approved: true });
+          await jobsApi('/remove', { identity: job.identity, removal_approved: true });
           if (latest) latest.jobs = latest.jobs.filter((item) => item.identity !== job.identity);
           if (mode === 'latest') showLatest();
           else await loadSaved();
@@ -260,7 +249,7 @@ export function initJobSearch() {
     for (const [key, value] of new FormData(filterForm)) if (value) params.set(key, String(value));
     params.set('page', String(page));
     try {
-      const data = await api(`/saved?${params}`);
+      const data = await jobsApi(`/saved?${params}`);
       if (version !== listVersion || mode !== 'saved') return;
       const lastPage = Math.max(1, Math.ceil(data.total / data.page_size));
       if (page > lastPage) { page = lastPage; return await loadSaved(); }
@@ -342,7 +331,7 @@ export function initJobSearch() {
     loading = true; reload.disabled = true; buttons();
     const status = select('#job-connection-status'); status.textContent = 'Connecting to the local Job Hub backend…';
     try {
-      const metadata = await api('/status');
+      const metadata = await jobsApi('/status');
       configured = metadata.has_api_key;
       select('#job-backend').textContent = configured ? 'Local backend · Serper key configured' : 'Local backend · API key missing';
       status.textContent = configured ? 'Connected. Saved jobs are local; only Search Comeet uses Serper credits.' : 'Saved jobs remain available. Set SERPER_API_KEY locally in job-hub/.env to enable new searches.';
@@ -352,10 +341,10 @@ export function initJobSearch() {
       status.textContent = `${error.message} CV editing remains available.`;
     } finally { loading = false; reload.disabled = false; buttons(); }
     // A reloaded page picks up a search that is still running, before anything else can start one.
-    const run = await api('/run').then((data) => data.run, () => null);
+    const run = await jobsApi('/run').then((data) => data.run, () => null);
     const following = run?.state === 'running' && !searching
       ? follow(async () => run, 'your keywords', 'A search is still running.') : null;
-    try { tracker = await api('/tracker'); } catch { /* tracker stays empty until the backend is available */ }
+    try { tracker = await jobsApi('/tracker'); } catch { /* tracker stays empty until the backend is available */ }
     if (mode === 'saved') await loadSaved();
     await following;
   }
@@ -371,7 +360,7 @@ export function initJobSearch() {
     const payload = { keywords, country: String(fields.get('country')).trim().toLowerCase(),
       pages: Number(fields.get('pages')), max_requests: Number(fields.get('max_requests')), search_approved: true };
     const started = `Searching for “${keywords}”. Up to ${payload.max_requests} Serper attempts; Comeet pages are fetched sequentially. This may take several minutes. No applications are sent.`;
-    await follow(async () => (await api('/search', payload)).run, keywords, started);
+    await follow(async () => (await jobsApi('/search', payload)).run, keywords, started);
   });
   async function follow(start, keywords, started) {
     searching = true; buttons();
@@ -389,7 +378,7 @@ export function initJobSearch() {
   latestButton.addEventListener('click', showLatest);
   savedButton.addEventListener('click', () => { mode = 'saved'; buttons(); loadSaved(); });
   trackerButton.addEventListener('click', async () => {
-    try { tracker = await api('/tracker'); } catch (error) { searchStatus.textContent = error.message; }
+    try { tracker = await jobsApi('/tracker'); } catch (error) { searchStatus.textContent = error.message; }
     showTracker();
   });
   reload.addEventListener('click', () => { mode = 'saved'; buttons(); connect(); });
