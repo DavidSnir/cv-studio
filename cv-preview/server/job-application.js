@@ -73,38 +73,39 @@ export function createAttemptStore(directory, { studioPath = null } = {}) {
       return { key, id: row.attempt_id, url: row.url, state: row.state === 'submitted' ? 'submitted' : 'unknown' };
     },
     async save(record) {
-      inStudio((studio) => {
-        const { key, id: attempt_id, url, state } = record;
-        if (state === 'unknown') {
-          if (!studio.reserveSubmission({ key, attempt_id, url })) throw other();
-          return;
-        }
-        if (studio.findSubmission(key)?.attempt_id !== attempt_id) {
-          if (!studio.reserveSubmission({ key, attempt_id, url })) throw other();
-        }
-        studio.finishSubmission({ key, attempt_id, state: 'submitted' });
-        const job = studio.findJobByUrl(url);
-        if (job) {
-          const id = studio.ensureApplication({ job_identity: job.identity, company: job.company, role: job.title });
-          if (!studio.events(id).some((e) => e.status === 'applied')) {
-            studio.addEvent(id, { status: 'applied', at: record.at.slice(0, 10), note: 'Submitted from CV Studio', source: 'application' });
-          }
-        }
-      });
+      const { key, id: attempt_id, url, state } = record;
       await mkdir(directory, { recursive: true, mode: 0o700 });
-      const path = pathFor(record.key);
-      if (record.state === 'unknown') {
+      const path = pathFor(key);
+      if (state === 'unknown') {
+        inStudio((studio) => { if (!studio.reserveSubmission({ key, attempt_id, url })) throw other(); });
         // Atomic reservation also prevents two local server processes from sending this job at once.
         await writeFile(path, JSON.stringify(record), { flag: 'wx', mode: 0o600, flush: true });
         return;
       }
-      const previous = await read(record.key);
-      if (!previous || previous.id !== record.id) throw fail(409, 'Another attempt owns this application. Do not resubmit.');
+      const previous = await read(key);
+      if (!previous || previous.id !== attempt_id) throw other();
       const temporary = join(directory, `application-attempts-${randomUUID()}.tmp`);
       await writeFile(temporary, JSON.stringify(record), { flag: 'wx', mode: 0o600, flush: true });
       await rename(temporary, path);
+      // The confirmation is now durable. A database problem must not turn it back into "unknown".
+      try {
+        inStudio((studio) => studio.transaction(() => markSubmitted(studio, record)));
+      } catch (error) {
+        console.warn(`The submission is recorded, but the application database was not updated: ${error.message}`);
+      }
     },
   };
+}
+
+function markSubmitted(studio, { key, id: attempt_id, url, at }) {
+  if (!studio.findSubmission(key)) studio.reserveSubmission({ key, attempt_id, url });
+  studio.finishSubmission({ key, attempt_id, state: 'submitted' });
+  const job = studio.findJobByUrl(url);
+  if (!job) return;
+  const id = studio.ensureApplication({ job_identity: job.identity, company: job.company, role: job.title });
+  if (!studio.events(id).some((e) => e.status === 'applied')) {
+    studio.addEvent(id, { status: 'applied', at: at.slice(0, 10), note: 'Submitted from CV Studio', source: 'application' });
+  }
 }
 
 export function createApplicationService(directory, { open = openComeetForm, studioPath = null, store = createAttemptStore(directory, { studioPath }), ttl = 15 * 60_000 } = {}) {

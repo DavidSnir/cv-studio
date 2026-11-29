@@ -47,6 +47,14 @@ def test_tracker_is_kept_in_the_studio_database(tmp_path, studio):
         ("applied", "again"), ("interview", None),
     ]
     assert rows(tmp_path / "jobs.sqlite3", "SELECT count(*) FROM tracking_events") == [(0,)]
+    for status in ("rejected", "interview"):
+        again = dispatch(
+            "track", {**day, "status": status, "event_date": "2026-01-09"}, settings
+        )
+    assert again["items"][0]["status"] == "interview"
+    rejected = [e for e in again["items"][0]["events"] if e["status"] == "rejected"]
+    now = dispatch("untrack", {"identity": key, "event_id": rejected[0]["id"]}, settings)
+    (item,) = now["items"]
 
     dispatch("rename", {"identity": key, "title": "New", "company": "Acme"}, settings)
     assert dispatch("tracker", {}, settings)["items"][0]["title"] == "New"

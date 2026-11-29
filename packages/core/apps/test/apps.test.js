@@ -137,3 +137,14 @@ test('the same folder name for two different jobs stays two applications', (t) =
   assert.notEqual(first, second);
   assert.equal(studio.ensureApplication({ slug: 'acme-dev', role: 'Dev' }), first);
 });
+
+test('repeated same-day tracker entries import with the last one current', (t) => {
+  const dir = temp(t);
+  sources(dir);
+  const hub = new DatabaseSync(path.join(dir, 'jobs.sqlite3'));
+  hub.exec("INSERT INTO tracking_events(identity,status,event_date) VALUES('j1','rejected','2026-02-01'),('j1','interview','2026-02-01'),('j1','rejected','2026-02-01')");
+  hub.close();
+  const studio = open(dir);
+  importJobHub(studio, path.join(dir, 'jobs.sqlite3'));
+  assert.equal(studio.listApplications()[0].status, 'rejected');
+});

@@ -96,6 +96,14 @@ export function openStudio({ path: filePath = resolveStudioPath(), now = () => n
       applicationId, status, at, note, source).changes > 0;
   }
 
+  /** For the user's own tracker entries: repeating one makes it the newest, keeping an earlier note. */
+  function replaceEvent(applicationId, { status, at, note = null, source }) {
+    const old = get('SELECT id,note FROM application_events WHERE application_id=? AND status=? AND at=? AND source=?',
+      applicationId, status, at, source);
+    if (old) run('DELETE FROM application_events WHERE id=?', old.id);
+    addEvent(applicationId, { status, at, note: note ?? old?.note ?? null, source });
+  }
+
   function addVersion(applicationId, { version, resume_path = null, gaps_path = null, engine = null, pdf_path = null, pdf_sha256 = null, created_at = stamp() }) {
     run(`INSERT INTO resume_versions(application_id,version,resume_path,gaps_path,engine,pdf_path,pdf_sha256,created_at)
       VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(application_id,version) DO UPDATE SET
@@ -137,7 +145,7 @@ export function openStudio({ path: filePath = resolveStudioPath(), now = () => n
   }
 
   return {
-    transaction, upsertJob, findJobByUrl, ensureApplication, addEvent, addVersion, reserveSubmission, finishSubmission,
+    transaction, upsertJob, findJobByUrl, ensureApplication, addEvent, replaceEvent, addVersion, reserveSubmission, finishSubmission,
     findSubmission, listApplications, events, counts, close: () => db.close(),
   };
 }

@@ -23,13 +23,13 @@ export function importJobHub(studio, file) {
         url: j.job_url, apply_url: j.apply_url, first_seen: j.first_seen, last_seen: j.last_seen,
       });
     }
-    const events = rows('tracking_events');
+    const events = rows('tracking_events').sort((a, b) => a.id - b.id);
     for (const t of rows('tracked_jobs')) {
       // A tracked job keeps its own copy, so it may outlive the saved job.
       studio.upsertJob({ identity: t.identity, company: t.company, title: t.title, url: t.job_url, apply_url: t.apply_url });
       const id = studio.ensureApplication({ job_identity: t.identity, company: t.company, role: t.title, created_at: t.created_at });
       for (const e of events.filter((e) => e.identity === t.identity)) {
-        studio.addEvent(id, { status: e.status, at: e.event_date, note: e.note, source: 'tracker' });
+        studio.replaceEvent(id, { status: e.status, at: e.event_date, note: e.note, source: 'tracker' });
       }
     }
   }));

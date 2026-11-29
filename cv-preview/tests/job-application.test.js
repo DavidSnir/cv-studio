@@ -317,6 +317,10 @@ test('with a migrated database an attempt blocks from either the file or the row
   const events = withStudio(studioPath, (studio) => studio.events(studio.listApplications()[0].id));
   assert.deepEqual(events.map((e) => [e.status, e.at]), [['applied', '2026-01-02']]);
 
+  const late = { ...record, key: 'b'.repeat(64) };
+  await store.save(late);
   await writeFile(studioPath, 'not a database');
+  await store.save({ ...late, state: 'submitted' });
+  assert.equal((await createAttemptStore(join(dir, 'files')).find(late.key)).state, 'submitted');
   await assert.rejects(createAttemptStore(join(dir, 'broken'), { studioPath }).find(key), /unavailable/);
 });

@@ -57,11 +57,17 @@ class StudioTracker:
                     "VALUES(?,?,?,?)",
                     (identity, job["company"], job["title"], timestamp()),
                 ).lastrowid
+            # Repeating an entry makes it the newest of its day, keeping an earlier note.
+            key = (application, status, event_date)
+            same = "application_id=? AND status=? AND at=? AND source='tracker'"
+            old = self.connection.execute(
+                f"SELECT note FROM application_events WHERE {same}", key
+            ).fetchone()
+            self.connection.execute(f"DELETE FROM application_events WHERE {same}", key)
             self.connection.execute(
                 "INSERT INTO application_events(application_id,status,at,note,source) "
-                "VALUES(?,?,?,?,'tracker') ON CONFLICT(application_id,status,at,source) "
-                "DO UPDATE SET note=coalesce(excluded.note,note)",
-                (application, status, event_date, note or None),
+                "VALUES(?,?,?,?,'tracker')",
+                (*key, note or (old["note"] if old else None)),
             )
         return True
 

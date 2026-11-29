@@ -124,7 +124,7 @@ export function openStore(path, { studioPath = null, logger = console } = {}) {
   }
 
   // Applications are copied to studio.sqlite3 so the tracker shows them. The bot's own table drives its
-  // flows, so a failed copy is reported and never stops one. `cvs apps import` repairs a gap.
+  // flows, so a failed copy is reported and never stops one. recover() repairs a gap at the next start.
   function share(rows) {
     if (!rows.length || !studioExists(studioPath)) return;
     try {
