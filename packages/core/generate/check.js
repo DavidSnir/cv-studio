@@ -135,7 +135,7 @@ export function checkDraft({ draft, evidence, requirements, memory }) {
   for (const item of draft.sections.flatMap((s) => s.items)) {
     if (!item.dates || !item.entry_id) continue;
     const sources = [item.entry_id, ...(ids.linked.get(item.entry_id) ?? [])].map((id) => ids.entryText.get(id) ?? '').join(' ');
-    const wrong = (item.dates.match(/(?:19|20)dd/g) ?? []).filter((year) => !sources.includes(year));
+    const wrong = (item.dates.match(/(?:19|20)\d\d/g) ?? []).filter((year) => !sources.includes(year));
     if (wrong.length) add('wrong_date', `dates "${item.dates}": ${wrong.join(', ')} is not recorded for ${item.entry_id}`);
   }
 

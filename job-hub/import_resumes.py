@@ -8,6 +8,7 @@ The database path defaults to data/jobs.sqlite3 (JOBHUB_DATABASE overrides it).
 Resume folders already imported are updated silently; no duplicates are created.
 """
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -33,6 +34,19 @@ def parse_gaps(gaps_path: Path) -> tuple[str | None, str | None]:
         text = gaps_path.read_text(encoding="utf-8")
     except OSError:
         return None, None
+
+    # Pipeline output has front matter with JSON-quoted values; older reports are free-form.
+    front = re.match(r"---\n(.*?)\n---\n", text, re.DOTALL)
+    if front:
+        values = {}
+        for line in front.group(1).splitlines():
+            key, _, raw = line.partition(": ")
+            if key in ("company", "role"):
+                try:
+                    values[key] = json.loads(raw)
+                except ValueError:
+                    pass
+        return values.get("company"), values.get("role")
 
     # Combined "Company / role: X — Y[,;...]" format
     m = re.search(

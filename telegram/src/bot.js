@@ -252,7 +252,7 @@ export function createBot({
     }
   }
 
-  async function runTurn({ app, kind, prompt }) {
+  async function runTurn({ app, kind, prompt, request }) {
     const placeholder = activeRun;
     if (!placeholder || placeholder.applicationId !== app.id) throw new Error('No active turn placeholder.');
     const startedAt = new Date().toISOString();
@@ -270,6 +270,7 @@ export function createBot({
       result = await agent.runTurn({
         sessionID: app.session_id,
         text: prompt,
+        request,
         signal: placeholder.controller.signal,
         onStatus: ({ label, elapsedMs }) => {
           if (statusMessage) void edit(statusMessage.message_id, `${label}…\nElapsed: ${duration(elapsedMs)}`);
@@ -381,12 +382,12 @@ export function createBot({
     });
   }
 
-  function launchTurn({ app, kind, prompt }) {
+  function launchTurn({ app, kind, prompt, request }) {
     if (activeRun) return false;
     const controller = new AbortController();
     const placeholder = { turnId: null, applicationId: app.id, controller, startedAt: Date.now() };
     activeRun = placeholder;
-    placeholder.promise = runTurn({ app, kind, prompt }).catch(async (error) => {
+    placeholder.promise = runTurn({ app, kind, prompt, request }).catch(async (error) => {
       logger.error?.('Agent turn failed unexpectedly.', error);
       const current = store.application(app.id);
       if (current && current.state === 'drafting') {
@@ -484,7 +485,14 @@ export function createBot({
         requirements: htmlToText(job.requirements),
         targetDirectory,
       });
-      if (!launchTurn({ app, kind: 'draft', prompt })) {
+      const request = {
+        vacancy: {
+          company: job.company, role: job.title, posting_url: job.job_url, job_identity: identity,
+          text: [description, htmlToText(job.requirements)].filter(Boolean).join('\n\n'),
+        },
+        targetDirectory,
+      };
+      if (!launchTurn({ app, kind: 'draft', prompt, request })) {
         store.updateApplication(app.id, { state: 'drafting_failed', message: 'Could not start the agent turn.' });
         await sendText('A draft is already running. Wait, or use /stop.');
         return;
@@ -539,7 +547,11 @@ export function createBot({
         requirements: '',
         targetDirectory,
       });
-      if (!launchTurn({ app, kind: 'draft', prompt })) {
+      const request = {
+        vacancy: { company: company || 'unknown company', role: role || 'unspecified role', posting_url: postingUrl || undefined, job_identity: identity, text: description },
+        targetDirectory,
+      };
+      if (!launchTurn({ app, kind: 'draft', prompt, request })) {
         store.updateApplication(app.id, { state: 'drafting_failed', message: 'Could not start the agent turn.' });
         await sendText('A draft is already running. Wait, or use /stop.');
         return;
@@ -601,7 +613,16 @@ export function createBot({
         description,
         requirements,
       });
-      if (!launchTurn({ app: { ...updated, session_id: sessionId }, kind: 'revision', prompt })) {
+      const request = {
+        vacancy: {
+          company: updated.company, role: updated.title, posting_url: updated.job_url || undefined, job_identity: updated.job_identity,
+          text: [description, requirements].filter(Boolean).join('\n\n'),
+        },
+        targetDirectory,
+        previousDirectory,
+        changes,
+      };
+      if (!launchTurn({ app: { ...updated, session_id: sessionId }, kind: 'revision', prompt, request })) {
         store.updateApplication(updated.id, { state: 'drafting_failed', message: 'Could not start the revision turn.' });
         await sendText('A draft is already running. Wait, or use /stop.');
         return;

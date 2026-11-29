@@ -45,7 +45,10 @@ export function renderGaps({ vacancy, requirements, evidence, draft, version, en
   });
   const fit = requirements.requirements
     .filter((r) => matchOf(r) !== 'supported')
-    .map((r) => `- ${oneLine(r.text)} (${PRIORITY[r.priority]}): ${MATCH[matchOf(r)]}`);
+    .map((r) => {
+      const step = oneLine(byId.get(r.id)?.next_step);
+      return `- ${oneLine(r.text)} (${PRIORITY[r.priority]}): ${MATCH[matchOf(r)]}${step ? `. Next step: ${step}` : ''}`;
+    });
   const list = (items) => (items.length ? items.join('\n') : 'None identified from the available inputs.');
   return `${[
     ['---', ...Object.entries(front).map(([k, v]) => `${k}: ${JSON.stringify(v)}`), '---'].join('\n'),
@@ -59,6 +62,9 @@ export function renderGaps({ vacancy, requirements, evidence, draft, version, en
     '### Job-fit gaps',
     list(fit),
     '### Information and evidence gaps',
-    list(warnings.map((w) => `- Check by hand: ${oneLine(w.message)}`)),
+    list([
+      ...(evidence.open_questions ?? []).map((q) => `- ${oneLine(q)}`),
+      ...warnings.map((w) => `- Check by hand: ${oneLine(w.message)}`),
+    ]),
   ].join('\n\n')}\n`;
 }

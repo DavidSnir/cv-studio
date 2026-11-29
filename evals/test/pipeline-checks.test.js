@@ -90,3 +90,7 @@ test('gaps front matter keeps untrusted values on one quoted line', () => {
   assert.match(front[1], /^company: ".*"$/);
   assert.match(gapsMd, /\| SQL \/ queries \|/);
 });
+
+test('a year that the entry does not record is rejected', () => {
+  assert.ok(codes(draftWith({ items: [item({ dates: 'Jan 1999 - Feb 1999' })] })).includes('wrong_date'));
+});

@@ -101,3 +101,12 @@ test('slugs are ascii and never path-like', () => {
   assert.equal(applicationSlug({ company: '../../Évil Co', role: 'מפתח' }), 'evil-co-unspecified-role');
   assert.ok(applicationSlug({ company: 'a'.repeat(300), role: 'b' }).length <= 100);
 });
+
+test('a caller-chosen version folder is written once and never overwritten', async (t) => {
+  const { run, outRoot } = setup(t, [draft()]);
+  const directory = path.join(outRoot, 'app', 'v3');
+  const result = await run({ directory });
+  assert.equal(result.version, 3);
+  assert.equal(result.directory, path.resolve(directory));
+  await assert.rejects(run({ directory }), { code: 'EEXIST' });
+});

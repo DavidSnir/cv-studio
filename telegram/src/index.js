@@ -4,6 +4,7 @@ import { OpenCode } from '@opencode/client';
 import { Service } from '@opencode/client/service';
 import { createApplicationService } from '../../cv-preview/server/job-application.js';
 import { createAgentService } from './agent.js';
+import { createPipelineAgent, createPipelineRun } from './drafter.js';
 import { createApplyService } from './apply.js';
 import { createBot } from './bot.js';
 import { ConfigError, loadConfig } from './config.js';
@@ -43,7 +44,7 @@ async function connectAgent(config) {
   try {
     const endpoint = await Service.ensure();
     const client = OpenCode.make({ baseUrl: endpoint.url, headers: Service.headers(endpoint) });
-    const service = createAgentService({
+    const turns = createAgentService({
       client,
       agentDir: config.agentDir,
       model: config.opencode.model,
@@ -51,6 +52,14 @@ async function connectAgent(config) {
       timeoutMs: config.opencode.timeoutMs,
       pollMs: config.opencode.pollMs,
       statusMs: config.opencode.statusMs,
+      logger: console,
+    });
+    // Drafts and revisions run through the generation pipeline; chat follow-ups stay with the agent.
+    const service = createPipelineAgent({
+      agent: turns,
+      agentDir: config.agentDir,
+      run: createPipelineRun({ client, model: config.opencode.model }),
+      timeoutMs: config.opencode.timeoutMs,
       logger: console,
     });
     return { service, client, endpoint };

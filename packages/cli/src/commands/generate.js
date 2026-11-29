@@ -11,6 +11,7 @@ const help = `Usage: cvs generate <vacancy file> [options]
 
 Writes <out>/<company-role>/v<N>/resume.md and gaps.md for one job, from public memory only.
 The vacancy file is JSON ({ company, role, text, posting_url }) or plain text with --company and --role.
+Use - to read it from stdin, so no copy of the posting is saved.
 
   --company <name>    Company (overrides the file)
   --role <name>       Role (overrides the file)
@@ -30,7 +31,7 @@ Exit codes: 0 written, 1 rejected or failed, 2 usage.
 export function readVacancy(file, values = {}) {
   let raw = '';
   if (file) {
-    try { raw = fs.readFileSync(file, 'utf8'); } catch { throw new CliError(`Cannot read the vacancy file ${file}.`); }
+    try { raw = fs.readFileSync(file === '-' ? 0 : file, 'utf8'); } catch { throw new CliError(`Cannot read the vacancy file ${file}.`); }
   }
   let data = { text: raw };
   if (raw.trimStart().startsWith('{')) {

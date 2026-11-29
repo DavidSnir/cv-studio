@@ -37,7 +37,9 @@ export const evidenceSchema = z.strictObject({
     match: z.enum(EVIDENCE_MATCHES),
     fact_ids: z.array(ID).max(12),
     rationale: text,
+    next_step: short.optional(),
   })).min(1).max(40),
+  open_questions: z.array(short).max(15).optional(),
 }).superRefine((value, ctx) => {
   uniqueBy(value.items, 'requirement_id', ctx, ['items']);
   value.items.forEach((item, i) => {

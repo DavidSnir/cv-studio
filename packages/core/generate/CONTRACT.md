@@ -5,7 +5,9 @@ Decisions: ADR 004.
 
 ## Pipeline
 
-`generate({ memory, vacancy, engine, outRoot, measureFit, previous?, changes?, now?, signal?, log? })`
+`generate({ memory, vacancy, engine, outRoot | directory, measureFit, previous?, changes?, now?, signal?, log? })`
+
+- `directory`: write exactly this new `v<N>` folder instead of choosing one under `outRoot` (Telegram).
 
 - `memory`: an open `core/memory` handle, normally `readOnly: true`. Only public data is read into prompts
   and documents (`includePrivate: false`).

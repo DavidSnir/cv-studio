@@ -23,7 +23,16 @@ async function exists(target) {
 }
 
 /** Creates the next unused version folder; existing versions are never touched. */
-async function createVersionDir(outRoot, vacancy, previous) {
+async function createVersionDir(outRoot, vacancy, previous, target) {
+  if (target) {
+    // The caller chose the version folder (Telegram); it must be new.
+    const directory = path.resolve(target);
+    const version = Number(/^v(\d+)$/.exec(path.basename(directory))?.[1]);
+    if (!version) throw new Error('The target folder must be named v<number>.');
+    await fs.mkdir(path.dirname(directory), { recursive: true });
+    await fs.mkdir(directory);
+    return { directory, version };
+  }
   let appDir;
   if (previous) {
     appDir = path.dirname(path.resolve(previous));
@@ -67,7 +76,7 @@ function revisionBlocks(old, changes) {
 }
 
 export async function generate({
-  memory, vacancy, engine, outRoot, measureFit = null, previous = null, changes = '', engineName = null,
+  memory, vacancy, engine, outRoot, directory: target = null, measureFit = null, previous = null, changes = '', engineName = null,
   now = () => new Date(), signal, log = () => {},
 }) {
   const old = await readPrevious(previous);
@@ -130,7 +139,7 @@ export async function generate({
   }
 
   if (signal?.aborted) throw Object.assign(new Error('Generation was aborted.'), { code: 'aborted' });
-  const { directory, version } = await createVersionDir(outRoot, posting, previous);
+  const { directory, version } = await createVersionDir(outRoot, posting, previous, target);
   await fs.writeFile(path.join(directory, 'resume.md'), current.resumeMd, { flag: 'wx' });
   await fs.writeFile(path.join(directory, 'gaps.md'), current.gaps(version), { flag: 'wx' });
   return { status: 'ok', directory, version, warnings: [...current.warnings, ...warnings], pages_fit: fit ? fit.fits : null };
