@@ -2,6 +2,7 @@
 // synthetic fixture memory and records, per step, schema validity, attempts, timing and id sanity.
 // Not grading. Synthetic data only. Usage:
 //   node evals/run-engine-check.mjs --model provider/model[#variant] [--transport generate|session]
+//        [--engine opencode|claude-cli]   (claude-cli: --model is a Claude alias or id, e.g. sonnet)
 //        [--only id,id] [--out evals/results]
 // Result file: evals/results/engine-check-<date>[-n].json. Exit code: 0 all vacancies ok; 1 any vacancy
 // failed, timed out or errored (or bad arguments); 2 stopped early (quota, auth, aborted, unavailable).
@@ -10,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { createOpenCodeEngine, parseModelRef } from '@cv-studio/core/engine';
+import { createClaudeCliEngine, createOpenCodeEngine, parseModelRef } from '@cv-studio/core/engine';
 import {
   SYSTEM_PROMPTS, buildDraftInput, buildEvidenceInput, buildRequirementsInput, stepSchemas,
 } from '@cv-studio/core/generate';
@@ -19,17 +20,54 @@ import { listVacancies, loadFixtureMemory } from './fixtures/index.js';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const STOP_CODES = new Set(['quota', 'auth', 'aborted', 'unavailable']);
 
-function publicIds(memory) {
+export function publicIds(memory) {
   const list = memory.list({ includePrivate: false });
   return {
     facts: new Set(list.facts.map((f) => f.id)),
     entries: new Set(list.entries.map((e) => e.id)),
     factEntry: new Map(list.facts.map((f) => [f.id, f.entry_id])),
+    entryText: new Map(list.entries.map((e) => [e.id, Object.values(e).join(' ')])),
+    skills: new Set((list.skills ?? []).map((k) => k.id)),
+    factText: new Map(list.facts.map((f) => [f.id, `${f.text ?? ''} ${f.metric?.text ?? f.metric ?? ''}`])),
+    // entries linked to each other (either direction) may share facts: a bullet under an experience
+    // entry can cite the linked project's facts.
+    linked: (list.links ?? []).reduce((m, l) => {
+      (m.get(l.from_id) ?? m.set(l.from_id, new Set()).get(l.from_id)).add(l.to_id);
+      (m.get(l.to_id) ?? m.set(l.to_id, new Set()).get(l.to_id)).add(l.from_id);
+      return m;
+    }, new Map()),
   };
 }
 
+// Numbers (with %), capitalised words and tech-style terms (node.js, C++, CI/CD-like caps).
+const TERM = /\d[\d.,]*%?|[A-Z][A-Za-z0-9+#]*(?:\.[A-Za-z0-9]+)*/g;
+
+function hasTerm(source, term) {
+  const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, (c) => `\\${c}`);
+  return new RegExp(`(?<![A-Za-z0-9])${escaped}(?![A-Za-z0-9])`, 'i').test(source);
+}
+
+/** Soft check: numbers and tech-style terms in a bullet should appear in the facts it cites. */
+export function groundingWarnings(data, ids) {
+  const warn = [];
+  for (const section of data.sections ?? []) {
+    for (const item of section.items) {
+      for (const b of item.bullets) {
+        // entry titles and dates (its own, the item's, and each cited fact's parent) are sources too
+        const entries = [item.entry_id, ...b.fact_ids, ...b.fact_ids.map((id) => ids.factEntry?.get(id))];
+        const source = [
+          ...b.fact_ids.map((id) => ids.factText?.get(id) ?? ''), ...entries.map((id) => ids.entryText?.get(id) ?? ''),
+        ].join(' ');
+        const missing = [...new Set((b.text.replace(/^S+s*/, '').match(TERM)) ?? [])].filter((t) => !hasTerm(source, t.replace(/[.,]+$/, '')));
+        if (missing.length) warn.push(`"${b.text.slice(0, 60)}...": not in cited facts: ${missing.join(', ')}`);
+      }
+    }
+  }
+  return warn;
+}
+
 // Code-level sanity, not grading: every cited id must exist in the public memory.
-function checkIds(step, data, ids, requirementIds) {
+export function checkIds(step, data, ids, requirementIds) {
   const bad = [];
   const fact = (id, where) => { if (!ids.facts.has(id)) bad.push(`${where}: unknown fact ${id}`); };
   if (step === 'requirements') {
@@ -46,24 +84,24 @@ function checkIds(step, data, ids, requirementIds) {
     const covered = new Set(data.items.map((i) => i.requirement_id));
     for (const id of requirementIds) if (!covered.has(id)) bad.push(`evidence: requirement ${id} not covered`);
   } else {
+    const record = (id, where) => {
+      if (!ids.facts.has(id) && !ids.entries.has(id) && !ids.skills?.has(id)) bad.push(`${where}: unknown id ${id}`);
+    };
     for (const section of data.sections) {
       for (const item of section.items) {
         if (item.entry_id && !ids.entries.has(item.entry_id)) bad.push(`draft: unknown entry ${item.entry_id}`);
+        const allowed = item.entry_id ? new Set([item.entry_id, ...(ids.linked?.get(item.entry_id) ?? [])]) : null;
         for (const b of item.bullets) {
           for (const id of b.fact_ids) {
-            fact(id, 'draft bullet');
-            if (item.entry_id && ids.factEntry.has(id) && ids.factEntry.get(id) !== item.entry_id) {
-              bad.push(`draft bullet: fact ${id} is not under entry ${item.entry_id}`);
+            record(id, 'draft bullet');
+            if (allowed && ids.factEntry.has(id) && !allowed.has(ids.factEntry.get(id))) {
+              bad.push(`draft bullet: fact ${id} is not under (or linked to) entry ${item.entry_id}`);
             }
           }
         }
       }
     }
-    for (const s of data.skills) {
-      for (const id of s.evidence_ids) {
-        if (!ids.facts.has(id) && !ids.entries.has(id)) bad.push(`draft skill: unknown evidence ${id}`);
-      }
-    }
+    for (const s of data.skills) for (const id of s.evidence_ids) record(id, 'draft skill');
   }
   return bad;
 }
@@ -196,17 +234,23 @@ export async function main(argv = process.argv.slice(2), { makeClient, stdout = 
   const { values } = parseArgs({
     args: argv,
     options: {
-      model: { type: 'string' }, transport: { type: 'string', default: 'generate' },
+      model: { type: 'string' }, engine: { type: 'string', default: 'opencode' }, transport: { type: 'string', default: 'session' },
       only: { type: 'string' }, out: { type: 'string', default: path.join(here, 'results') },
     },
   });
   if (!['generate', 'session'].includes(values.transport)) throw new Error('--transport must be generate or session.');
-  const client = await (makeClient ?? defaultClient)();
+  if (!['opencode', 'claude-cli'].includes(values.engine)) throw new Error('--engine must be opencode or claude-cli.');
   let opencodeVersion = null;
-  try { opencodeVersion = (await client.server.info())?.version ?? null; } catch { /* version stays null */ }
-  const engine = createOpenCodeEngine({
-    client, model: parseModelRef(values.model), transport: values.transport, maxRepairs: 2,
-  });
+  let engine;
+  if (values.engine === 'claude-cli') {
+    engine = createClaudeCliEngine({ model: values.model ?? null, maxRepairs: 2 });
+  } else {
+    const client = await (makeClient ?? defaultClient)();
+    try { opencodeVersion = (await client.server.info())?.version ?? null; } catch { /* version stays null */ }
+    engine = createOpenCodeEngine({
+      client, model: parseModelRef(values.model), transport: values.transport, maxRepairs: 2,
+    });
+  }
   const outcome = await runEngineCheck({
     engine, only: values.only ? values.only.split(',').map((s) => s.trim()).filter(Boolean) : null,
     outDir: path.resolve(values.out), opencodeVersion, log: (m) => stdout.write(`${m}\n`),

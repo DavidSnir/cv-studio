@@ -41,7 +41,7 @@ test('parseModelRef incl. variant', () => {
 
 test('generate transport: ok, meta, schema in prompt', async () => {
   const client = generateClient(['{"a":1}']);
-  const engine = createOpenCodeEngine({ client, model: parseModelRef('p/m#v') });
+  const engine = createOpenCodeEngine({ transport: 'generate', client, model: parseModelRef('p/m#v') });
   const out = await engine.complete(base);
   assert.deepEqual(out.data, { a: 1 });
   assert.equal(out.usage.attempts, 1);
@@ -53,14 +53,14 @@ test('generate transport: ok, meta, schema in prompt', async () => {
 
 test('repair succeeds on 3rd call and carries prior reply', async () => {
   const client = generateClient(['nope', '{"a":"x"}', '{"a":3}']);
-  const out = await createOpenCodeEngine({ client }).complete(base);
+  const out = await createOpenCodeEngine({ transport: 'generate', client }).complete(base);
   assert.equal(out.usage.attempts, 3);
   assert.match(client.calls[2].prompt, /"a":"x"/);
 });
 
 test('gives up after 3 calls; reply not in message', async () => {
   const client = generateClient(['SECRET-reply']);
-  const err = await code(createOpenCodeEngine({ client }).complete(base));
+  const err = await code(createOpenCodeEngine({ transport: 'generate', client }).complete(base));
   assert.equal(err.code, 'invalid_output');
   assert.equal(client.calls.length, 3);
   assert.ok(!err.message.includes('SECRET'));
@@ -68,7 +68,7 @@ test('gives up after 3 calls; reply not in message', async () => {
 });
 
 test('error mapping', async () => {
-  const run = (r) => code(createOpenCodeEngine({ client: generateClient([r]) }).complete(base));
+  const run = (r) => code(createOpenCodeEngine({ transport: 'generate', client: generateClient([r]) }).complete(base));
   const q = await run({ throw: { type: 'provider.free-limit', retryAfterMs: 5 } });
   assert.equal(q.code, 'quota');
   assert.equal(q.details.retryAfterMs, 5);
@@ -81,9 +81,9 @@ test('error mapping', async () => {
 
 test('timeout and abort', async () => {
   const hang = { generate: { text: () => new Promise(() => {}) } };
-  assert.equal((await code(createOpenCodeEngine({ client: hang, timeoutMs: 20 }).complete(base))).code, 'timeout');
+  assert.equal((await code(createOpenCodeEngine({ transport: 'generate', client: hang, timeoutMs: 20 }).complete(base))).code, 'timeout');
   const ac = new AbortController();
-  const p = createOpenCodeEngine({ client: hang }).complete({ ...base, signal: ac.signal });
+  const p = createOpenCodeEngine({ transport: 'generate', client: hang }).complete({ ...base, signal: ac.signal });
   ac.abort();
   assert.equal((await code(p)).code, 'aborted');
 });
@@ -114,7 +114,8 @@ test('session transport: deny-all, same session repairs, removed', async () => {
   const client = sessionClient({ replies: ['bad', '{"a":1}'] });
   const out = await createOpenCodeEngine({ client, transport: 'session' }).complete(base);
   assert.deepEqual(out.data, { a: 1 });
-  assert.deepEqual(client.log.created[0].permissions, [{ action: '*', resource: '*', effect: 'deny' }]);
+  assert.ok(client.log.created[0].permissions.every((p) => p.resource === '*' && p.effect === 'deny' && p.action !== '*'));
+  assert.ok(client.log.created[0].permissions.some((p) => p.action === 'bash'));
   assert.ok(client.log.created[0].location.directory);
   assert.equal(client.log.prompts.length, 2);
   assert.ok(client.log.prompts.every((p) => p.sessionID === 's1'));
@@ -142,4 +143,44 @@ test('fake engine: function, object and array replies share the repair path', as
   const bad = createFakeEngine({ replies: { step: 'nope' } });
   assert.equal((await code(bad.complete(base))).code, 'invalid_output');
   assert.equal(bad.describe().engine, 'fake');
+});
+
+test('claude-cli engine: parses the result, repairs once, records meta', async () => {
+  const { createClaudeCliEngine } = await import('../index.js');
+  const calls = [];
+  const replies = ['not json', '{"n":2}'];
+  const runner = async (call) => {
+    calls.push(call);
+    return { code: 0, stderr: '', stdout: JSON.stringify({ is_error: false, result: replies.shift() }) };
+  };
+  const engine = createClaudeCliEngine({ model: 'sonnet', runner });
+  const out = await engine.complete({ system: 's', prompt: 'p', schema: z.object({ n: z.number() }), name: 'x' });
+  assert.deepEqual(out.data, { n: 2 });
+  assert.equal(out.usage.attempts, 2);
+  assert.deepEqual(out.meta, { engine: 'claude-cli', model: 'sonnet', transport: 'print' });
+  assert.ok(calls[0].args.includes('--tools') && calls[0].args.includes('--no-session-persistence'));
+  assert.match(calls[1].input, /<previous_reply>/);
+});
+
+test('claude-cli engine: maps limit, auth and missing binary errors', async () => {
+  const { createClaudeCliEngine } = await import('../index.js');
+  const schema = z.object({});
+  const run = (result) => createClaudeCliEngine({ runner: async () => result })
+    .complete({ system: 's', prompt: 'p', schema }).catch((e) => e.code);
+  assert.equal(await run({ code: 1, stderr: '', stdout: JSON.stringify({ is_error: true, result: 'Claude usage limit reached' }) }), 'quota');
+  assert.equal(await run({ code: 1, stderr: 'Not logged in', stdout: '' }), 'auth');
+  const missing = createClaudeCliEngine({ runner: async () => { throw new EngineError('unavailable'); } });
+  assert.equal(await missing.complete({ system: 's', prompt: 'p', schema }).catch((e) => e.code), 'unavailable');
+});
+
+test('waitForSession waits again after a late transport drop, not after an early one', async () => {
+  const { waitForSession } = await import('../index.js');
+  let clock = 0;
+  let calls = 0;
+  const client = (dropAfter) => ({ session: { wait: async () => { calls += 1; if (calls < 3) { clock += dropAfter; throw new Error('drop'); } return 'idle'; } } });
+  assert.equal(await waitForSession(client(300_000), {}, undefined, { now: () => clock }), 'idle');
+  assert.equal(calls, 3);
+  calls = 0;
+  await assert.rejects(waitForSession(client(1000), {}, undefined, { now: () => clock }), /drop/);
+  assert.equal(calls, 1);
 });

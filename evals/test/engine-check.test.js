@@ -169,7 +169,7 @@ test('flags a bullet fact that belongs to another entry', async (t) => {
   const { report } = await runEngineCheck({
     engine: createFakeEngine({ replies }), vacancies: listVacancies().slice(0, 1), outDir: tmp(t),
   });
-  assert.match(report.vacancies[0].steps.draft.invalid_ids.join(' '), /is not under entry/);
+  assert.match(report.vacancies[0].steps.draft.invalid_ids.join(' '), /is not under \(or linked to\) entry/);
 });
 
 test('main rejects bad arguments before doing anything', async (t) => {
@@ -180,4 +180,28 @@ test('main rejects bad arguments before doing anything', async (t) => {
   await assert.rejects(main(['--model', 'nomodel', '--out', out], { makeClient, stdout }), /Model must use/);
   await assert.rejects(main(['--model', 'a/b', '--only', 'nope', '--out', out], { makeClient, stdout }), /Unknown vacancy id/);
   assert.deepEqual(fs.readdirSync(out), []);
+});
+
+test('checkIds accepts skill/entry ids and facts from linked entries, flags unlinked ones', async () => {
+  const { checkIds, groundingWarnings } = await import('../run-engine-check.mjs');
+  const ids = {
+    facts: new Set(['p.f1', 'q.f1']), entries: new Set(['job', 'p', 'q']), skills: new Set(['skill-x']),
+    factEntry: new Map([['p.f1', 'p'], ['q.f1', 'q']]),
+    linked: new Map([['job', new Set(['p'])], ['p', new Set(['job'])]]),
+    factText: new Map([['p.f1', 'Cut a process from 2 hours to 10 minutes in Excel']]),
+  };
+  const draft = (factIds, text = 'Cut a process to 10 minutes in Excel') => ({
+    sections: [{ title: 't', items: [{ entry_id: 'job', bullets: [{ text, fact_ids: factIds }] }] }],
+    skills: [{ name: 'X', evidence_ids: ['skill-x'] }],
+  });
+  assert.deepEqual(checkIds('draft', draft(['p.f1', 'job']), ids, new Set()), []);
+  assert.match(checkIds('draft', draft(['q.f1']), ids, new Set()).join(), /not under \(or linked to\)/);
+  assert.match(checkIds('draft', draft(['nope']), ids, new Set()).join(), /unknown id nope/);
+  assert.deepEqual(groundingWarnings(draft(['p.f1']), ids), []);
+  const w = groundingWarnings(draft(['p.f1'], 'Cut a process to 90% using Kubernetes'), ids);
+  assert.equal(w.length, 1);
+  assert.match(w[0].split('not in cited facts:')[1], /90%/);
+  assert.match(w[0].split('not in cited facts:')[1], /Kubernetes/);
+  // whole-token match: "10" must not be satisfied by "100"
+  assert.equal(groundingWarnings(draft(['p.f1'], 'Helped 100 users'), ids).length, 1);
 });

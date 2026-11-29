@@ -113,10 +113,10 @@ test('session: temp dir removed on success', async () => {
 test('model reaches generate.text and session.create; null omits it', async () => {
   const model = parseModelRef('p/m#v');
   const g = generateClient(['{"a":1}']);
-  await createOpenCodeEngine({ client: g, model }).complete(base);
+  await createOpenCodeEngine({ transport: 'generate', client: g, model }).complete(base);
   assert.deepEqual(g.calls[0].model, model);
   const g0 = generateClient(['{"a":1}']);
-  await createOpenCodeEngine({ client: g0 }).complete(base);
+  await createOpenCodeEngine({ transport: 'generate', client: g0 }).complete(base);
   assert.equal('model' in g0.calls[0], false);
   const s = turnClient({ turns: [() => [reply('{"a":1}')]] });
   await session(s, { model }).complete(base);
@@ -128,22 +128,22 @@ test('model reaches generate.text and session.create; null omits it', async () =
 
 test('maxRepairs 0 and 1', async () => {
   const c0 = generateClient(['bad']);
-  assert.equal((await code(createOpenCodeEngine({ client: c0, maxRepairs: 0 }).complete(base))).code, 'invalid_output');
+  assert.equal((await code(createOpenCodeEngine({ transport: 'generate', client: c0, maxRepairs: 0 }).complete(base))).code, 'invalid_output');
   assert.equal(c0.calls.length, 1);
   const c1 = generateClient(['bad']);
-  await code(createOpenCodeEngine({ client: c1, maxRepairs: 1 }).complete(base));
+  await code(createOpenCodeEngine({ transport: 'generate', client: c1, maxRepairs: 1 }).complete(base));
   assert.equal(c1.calls.length, 2);
 });
 
 test('repair prompt carries zod issues (2 KB cap) and a capped previous reply', async () => {
   const client = generateClient(['{"a":"x"}', '{"a":1}']);
-  await createOpenCodeEngine({ client }).complete(base);
+  await createOpenCodeEngine({ transport: 'generate', client }).complete(base);
   assert.match(client.calls[1].prompt, /<issues>\na: .+\n<\/issues>/);
   assert.ok(client.calls[1].prompt.startsWith(client.calls[0].prompt));
 
   const wide = z.object(Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`field_number_${i}`, z.number()])));
   const c2 = generateClient([`{"pad":"${'p'.repeat(30_000)}"}`, '{}']);
-  await code(createOpenCodeEngine({ client: c2, maxRepairs: 1 }).complete({ ...base, schema: wide }));
+  await code(createOpenCodeEngine({ transport: 'generate', client: c2, maxRepairs: 1 }).complete({ ...base, schema: wide }));
   const issues = c2.calls[1].prompt.split('<issues>\n')[1].split('\n</issues>')[0];
   assert.equal(issues.length, 2048);
   const previous = c2.calls[1].prompt.split('<previous_reply>\n')[1].split('\n</previous_reply>')[0];
@@ -152,7 +152,7 @@ test('repair prompt carries zod issues (2 KB cap) and a capped previous reply', 
 
 test('repairs do not nest earlier repair prompts', async () => {
   const client = generateClient(['bad', 'worse', '{"a":1}']);
-  await createOpenCodeEngine({ client }).complete(base);
+  await createOpenCodeEngine({ transport: 'generate', client }).complete(base);
   assert.equal(client.calls[2].prompt.split('<previous_reply>').length, 2);
   assert.match(client.calls[2].prompt, /worse/);
 });
@@ -168,7 +168,7 @@ test('extractJson: multiple fences, fence plus prose, arrays and scalars', () =>
 });
 
 test('usage has attempts and elapsedMs only', async () => {
-  const out = await createOpenCodeEngine({ client: generateClient(['{"a":1}']) }).complete(base);
+  const out = await createOpenCodeEngine({ transport: 'generate', client: generateClient(['{"a":1}']) }).complete(base);
   assert.deepEqual(Object.keys(out.usage).sort(), ['attempts', 'elapsedMs']);
 });
 
@@ -177,7 +177,7 @@ test('privacy: logger sees metadata only; issues hold no raw model values', asyn
   const logger = { info: (e) => entries.push(e) };
   const strict = z.object({ a: z.number() }).strict();
   const client = generateClient(['{"a":"SECRET-value","SECRET-key":1}']);
-  const err = await code(createOpenCodeEngine({ client, logger }).complete({ ...base, schema: strict }));
+  const err = await code(createOpenCodeEngine({ transport: 'generate', client, logger }).complete({ ...base, schema: strict }));
   assert.equal(err.details.step, 'step');
   assert.doesNotMatch(JSON.stringify(err.details.issues), /SECRET/);
   assert.doesNotMatch(client.calls[1].prompt.split('<issues>')[1], /SECRET/);
@@ -186,13 +186,13 @@ test('privacy: logger sees metadata only; issues hold no raw model values', asyn
   assert.equal(entries[0].attempts, 3);
   assert.doesNotMatch(JSON.stringify(entries), /SECRET/);
   const ok = [];
-  await createOpenCodeEngine({ client: generateClient(['{"a":1}']), logger: { info: (e) => ok.push(e) } }).complete(base);
+  await createOpenCodeEngine({ transport: 'generate', client: generateClient(['{"a":1}']), logger: { info: (e) => ok.push(e) } }).complete(base);
   assert.equal(ok[0].ok, true);
   assert.equal(ok[0].attempts, 1);
 });
 
 test('errors carry the step name', async () => {
-  const err = await code(createOpenCodeEngine({ client: generateClient([{ throw: { status: 401 } }]) }).complete(base));
+  const err = await code(createOpenCodeEngine({ transport: 'generate', client: generateClient([{ throw: { status: 401 } }]) }).complete(base));
   assert.equal(err.details.step, 'step');
 });
 

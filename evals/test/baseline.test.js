@@ -69,7 +69,7 @@ async function setup(t) {
   return { base, outDir: path.join(out, 'results'), runsRoot: path.join(base, 'runs') };
 }
 
-const options = { pdf: false, retryMs: 0, pollMs: 60_000, log: () => {} };
+const options = { judgeTransport: 'generate', pdf: false, retryMs: 0, pollMs: 60_000, log: () => {} };
 
 test('run dir holds only the copied agent files, absolute MCP command and an inside data dir', async (t) => {
   const { runsRoot } = await setup(t);

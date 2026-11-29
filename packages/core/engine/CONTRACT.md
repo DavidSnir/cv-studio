@@ -2,7 +2,7 @@
 
 The model engine behind the generation pipeline (phase 3) and the evals (phase 2). Change it only
 through the lead. Background: `docs/improvement-plan.md` §3.2 and `docs/adr/002-opencode-only-engine.md`
-(OpenCode is the only real engine; a deterministic fake exists for tests and eval plumbing).
+(OpenCode and, since ADR 003, Claude Code are the real engines; a deterministic fake exists for tests and eval plumbing).
 
 ## Interface
 
@@ -44,6 +44,15 @@ once per `complete()` call: metadata only, never prompts or replies.
    message (it may echo private memory); it is available only as `error.details.lastReply` for
    local debugging and is never logged by the engine.
 
+## `claude-cli` engine (ADR 003)
+
+`createClaudeCliEngine({ model, timeoutMs, maxRepairs, logger, runner })`. `model` is a Claude alias or id
+(`sonnet`, `opus`, `haiku`, ...) or `null` for the CLI default. One `claude -p --output-format json` process per
+call (prompt on stdin) in an empty temp dir with `--tools ""`, `--strict-mcp-config`, `--setting-sources ""`,
+`--disable-slash-commands`, `--no-session-persistence`; repairs are new independent calls (as `generate`).
+`meta`: `{ engine: 'claude-cli', model, transport: 'print' }`. Errors: usage/rate limit -> `quota`, login problems
+-> `auth`, missing binary or spawn failure -> `unavailable`, other failures -> `model_error`. `runner` is injectable for tests.
+
 ## `opencode` engine
 
 - `client`: an `@opencode/client` promise client (`OpenCode.make(...)`); the caller connects
@@ -51,14 +60,14 @@ once per `complete()` call: metadata only, never prompts or replies.
 - `model`: `{ providerID, id, variant? }` or `null` (OpenCode's default). Same format as Telegram's
   `OPENCODE_MODEL` (`provider/model#variant`); `parseModelRef(string)` is exported.
 - `transport`:
-  - `'generate'` (default): `client.generate.text({ prompt, model })`. No session, agent, tools or
+  - `'generate'` (not the default: `generate.text` returned HTTP 502 on v2.4.1 in the phase 2 spike, 2026-11-26): `client.generate.text({ prompt, model })`. No session, agent, tools or
     permissions are involved. `system` and `prompt` are joined into one prompt with clear
     `<system>`/`<input>` sections; repairs are new independent calls that include the prior reply.
-  - `'session'` (fallback): one new session per `complete()` call in an empty temporary directory,
-    permissions `[{ action: '*', resource: '*', effect: 'deny' }]`, repairs as further turns in the
+  - `'session'` (default, decided by the phase 2 spike): one new session per `complete()` call in an empty temporary directory,
+    permissions denying each tool action by name (bash, edit, read, glob, grep, list, webfetch, websearch, skill, task, external_directory); never a `*` wildcard, which makes OpenCode v2.4.1 fail with a bogus `provider.free-limit`, repairs as further turns in the
     same session, session removed afterwards (also on error). Reply text = text parts of the latest
     assistant message, as in `telegram/src/agent.js`.
-  The phase 2 live spike decides which transport is the default; both stay tested.
+  Spike result (2026-11-26): `session` is the default; both stay tested.
 - `timeoutMs` (default 5 min) covers one model call; on timeout the session transport interrupts
   the session. Errors are mapped, never retried automatically except schema repairs:
 

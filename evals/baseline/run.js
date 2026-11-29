@@ -3,7 +3,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { createOpenCodeEngine } from '@cv-studio/core/engine';
+import { createOpenCodeEngine, waitForSession } from '@cv-studio/core/engine';
 import { buildDraftPrompt, createAgentService } from '../../telegram/src/agent.js';
 import { fixtureTraps, listVacancies, loadFixtureMemory } from '../fixtures/index.js';
 import { gradeOutput, pageCount, rubricGrade } from '../graders/index.js';
@@ -76,10 +76,11 @@ function gitCommit(root) {
 const MAX_CONSECUTIVE_FAILURES = 2;
 
 /** The command that reruns what did not finish, with the same options as this run. */
-export function resumeCommand({ model, judgeModel, pdf = true, rubric = true, remaining }) {
+export function resumeCommand({ model, judgeModel, judgeClaude, pdf = true, rubric = true, remaining }) {
   const parts = ['node evals/run-baseline.mjs'];
   if (model) parts.push(`--model ${model}`);
   if (judgeModel) parts.push(`--judge-model ${judgeModel}`);
+  if (judgeClaude) parts.push(`--judge-claude ${judgeClaude}`);
   if (!pdf) parts.push('--no-pdf');
   if (!rubric) parts.push('--no-rubric');
   parts.push(`--only ${remaining.join(',')}`);
@@ -91,7 +92,7 @@ function formatModel(model) {
 }
 
 export async function runBaseline({
-  client, model = null, judgeModel = model, only = null, pdf = true, rubric = true,
+  client, model = null, judgeModel = model, judgeEngine = null, judgeTransport = 'session', only = null, pdf = true, rubric = true,
   outDir, runsRoot = path.join(repoRoot, 'evals', '.local', 'runs'), root = repoRoot,
   timeoutMs = 20 * 60_000, pollMs = 2500, retryMs = 800, now = () => new Date(),
   pageCountFn = pageCount, log = () => {},
@@ -108,12 +109,14 @@ export async function runBaseline({
   const { runDir, agentDir } = await createRunDir({ runsRoot, name: `baseline-${stamp}`, root });
   const grading = loadFixtureMemory();
   const publicSnapshot = grading.snapshot({ includePrivate: false });
-  const judge = rubric ? createOpenCodeEngine({ client, model: judgeModel }) : null;
+  const judge = !rubric ? null : judgeEngine ?? createOpenCodeEngine({ client, model: judgeModel, transport: judgeTransport });
 
   let failure = null;
   const logger = { warn: (_message, info) => { failure = info ?? null; } };
   const takeFailure = () => { const taken = failure; failure = null; return taken; };
-  const service = createAgentService({ client, agentDir, model, timeoutMs, pollMs, retryMs, logger });
+  // The bot's turn runner calls wait once; keep long drafts alive here (see waitForSession).
+  const patient = { ...client, session: { ...client.session, wait: (args, options) => waitForSession(client, args, options) } };
+  const service = createAgentService({ client: patient, agentDir, model, timeoutMs, pollMs, retryMs, logger });
 
   const entries = [];
   let stopped = null;
@@ -170,7 +173,7 @@ async function runOne({ vacancy, service, client, agentDir, runDir, grading, pub
       description: vacancy.text, requirements: '', targetDirectory: target,
     });
     const turn = await service.runTurn({ sessionID, text });
-    const list = await client.message.list({ sessionID, limit: 500, order: 'desc' });
+    const list = await client.message.list({ sessionID, limit: 200, order: 'desc' });
     const transcript = Array.isArray(list?.data) ? list.data : [];
     const outputs = path.join(runDir, 'outputs');
     await fs.mkdir(outputs, { recursive: true });
@@ -194,6 +197,7 @@ async function runOne({ vacancy, service, client, agentDir, runDir, grading, pub
     }
   } catch (error) {
     entry.status = 'failed';
+    entry.error = String(error?.message ?? error).slice(0, 200);
     if (error?.code === 'ECONNREFUSED' || error?.cause?.code === 'ECONNREFUSED') {
       entry.status = 'unavailable';
       stop = 'unavailable';
@@ -206,7 +210,7 @@ async function runOne({ vacancy, service, client, agentDir, runDir, grading, pub
 }
 
 // Fills entry.checks / pages / rubric. Returns a stop reason when the judge hits quota, auth or timeout.
-async function grade({ entry, vacancy, agentDir, target, grading, publicSnapshot, judge, pdf, pageCountFn, runDir }) {
+export async function grade({ entry, vacancy, agentDir, target, grading, publicSnapshot, judge, pdf, pageCountFn, runDir }) {
   const dir = path.join(agentDir, target);
   const files = await listFiles(dir);
   const resumeMd = await readText(path.join(dir, 'resume.md'));

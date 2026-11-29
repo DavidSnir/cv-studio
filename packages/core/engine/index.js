@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,7 +7,7 @@ import { z } from 'zod';
 const MESSAGES = {
   quota: 'The model provider reported a usage or rate limit.',
   auth: 'The model provider denied access.',
-  unavailable: 'OpenCode is not reachable.',
+  unavailable: 'The model engine is not reachable.',
   timeout: 'The model call timed out.',
   aborted: 'The model call was aborted.',
   invalid_output: 'The model did not return a valid JSON object for the expected schema.',
@@ -152,7 +153,10 @@ function withDeadline(promise, { timeoutMs, signal, onStop }) {
     });
 }
 
-const denyAll = [{ action: '*', resource: '*', effect: 'deny' }];
+// A wildcard deny ('*') makes OpenCode v2.4.1 fail every turn with a bogus provider.free-limit
+// error (checked 2026-11-26), so each tool action is denied by name instead.
+const DENIED_ACTIONS = ['bash', 'edit', 'read', 'glob', 'grep', 'list', 'webfetch', 'websearch', 'skill', 'task', 'write', 'patch', 'question', 'lsp', 'codesearch', 'external_directory'];
+const denyAll = DENIED_ACTIONS.map((action) => ({ action, resource: '*', effect: 'deny' }));
 
 function replyText(messages) {
   const assistant = (messages ?? [])
@@ -192,8 +196,21 @@ function logOutcome(logger, entry) {
   try { logger?.info?.({ event: 'engine.complete', ...entry }); } catch {}
 }
 
+// session.wait is one long HTTP request, and Node's fetch drops it after 300 s while the turn is still
+// running. A drop that late means "still working": wait again. Earlier failures are real.
+export async function waitForSession(client, args, options, { minDropMs = 280_000, now = Date.now } = {}) {
+  for (;;) {
+    const started = now();
+    try {
+      return await client.session.wait(args, options);
+    } catch (error) {
+      if (options?.signal?.aborted || now() - started < minDropMs) throw error;
+    }
+  }
+}
+
 export function createOpenCodeEngine({
-  client, model = null, transport = 'generate', timeoutMs = 5 * 60_000, maxRepairs = 2, logger = null,
+  client, model = null, transport = 'session', timeoutMs = 5 * 60_000, maxRepairs = 2, logger = null,
 } = {}) {
   const meta = { engine: 'opencode', model: formatModel(model), transport };
 
@@ -233,7 +250,7 @@ export function createOpenCodeEngine({
           turnStart = Date.now();
           return withDeadline((async () => {
             await client.session.prompt({ sessionID, text });
-            await client.session.wait({ sessionID });
+            await waitForSession(client, { sessionID }, undefined);
             const list = await client.message.list({ sessionID, limit: 60, order: 'desc' });
             return turnReply(turnMessages(list, turnStart));
           })(), { timeoutMs, signal, onStop: interrupt }).catch((e) => { throw mapError(e); });
@@ -255,6 +272,93 @@ export function createOpenCodeEngine({
     } finally {
       if (sessionID) { try { await client.session.remove({ sessionID }); } catch {} }
       if (dir) await rm(dir, { recursive: true, force: true }).catch(() => {});
+    }
+  }
+
+  return { complete, describe: () => ({ ...meta }) };
+}
+
+// ---- Claude Code engine (ADR 003) ------------------------------------------------------------
+// One `claude -p` process per model call, in an empty temp directory, with no tools, no MCP servers,
+// no settings sources and no session persistence. Replies go through the same JSON/zod/repair loop.
+
+function runClaude({ args, input, cwd, signal }) {
+  return new Promise((resolve, reject) => {
+    let child;
+    try {
+      child = spawn('claude', args, { cwd, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, signal });
+    } catch { reject(new EngineError('unavailable')); return; }
+    let stdout = '';
+    let stderr = '';
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', (d) => { stdout += d; });
+    child.stderr.on('data', (d) => { stderr = (stderr + d).slice(-4096); });
+    child.on('error', (e) => reject(e?.name === 'AbortError' ? new EngineError('aborted') : new EngineError('unavailable')));
+    child.on('close', (code) => resolve({ code, stdout, stderr }));
+    child.stdin.on('error', () => {});
+    child.stdin.end(input);
+  });
+}
+
+function claudeFailure({ code, stdout, stderr }) {
+  let parsed = null;
+  try { parsed = JSON.parse(stdout); } catch { /* not JSON */ }
+  const text = `${parsed?.result ?? ''} ${stderr}`.toLowerCase();
+  if (parsed && !parsed.is_error && code === 0) return null;
+  if (/usage limit|rate limit|limit reached|overloaded|429|quota/.test(text)) return new EngineError('quota');
+  if (/not logged in|log ?in|authenticat|invalid api key|401|403|unauthori/.test(text)) return new EngineError('auth');
+  return new EngineError('model_error');
+}
+
+export function createClaudeCliEngine({
+  model = null, timeoutMs = 5 * 60_000, maxRepairs = 2, logger = null, runner = runClaude,
+} = {}) {
+  const meta = { engine: 'claude-cli', model, transport: 'print' };
+
+  async function complete({ system, prompt, schema, name, signal }) {
+    const started = Date.now();
+    let dir = null;
+    try {
+      if (signal?.aborted) throw new EngineError('aborted');
+      dir = await mkdtemp(join(tmpdir(), 'cv-engine-'));
+      const args = [
+        '-p', '--output-format', 'json', '--tools', '', '--strict-mcp-config', '--setting-sources', '',
+        '--disable-slash-commands', '--no-session-persistence', ...(model ? ['--model', model] : []),
+      ];
+      const ask = async (text) => {
+        const controller = new AbortController();
+        const forward = () => controller.abort();
+        signal?.addEventListener('abort', forward, { once: true });
+        const timer = setTimeout(() => controller.abort('timeout'), timeoutMs);
+        try {
+          const result = await runner({ args, input: text, cwd: dir, signal: controller.signal });
+          const failure = claudeFailure(result);
+          if (failure) throw failure;
+          return String(JSON.parse(result.stdout).result ?? '');
+        } catch (error) {
+          if (controller.signal.aborted) throw new EngineError(signal?.aborted ? 'aborted' : 'timeout');
+          if (error instanceof EngineError) throw error;
+          throw new EngineError('model_error');
+        } finally {
+          clearTimeout(timer);
+          signal?.removeEventListener('abort', forward);
+        }
+      };
+      const result = await runLoop({
+        ask, repairTurn: ({ base, lastReply, issues }) => repairPrompt(base, lastReply, issues),
+        system, prompt, schema, maxRepairs, signal, started,
+      });
+      logOutcome(logger, { step: name, ok: true, attempts: result.attempts, elapsedMs: result.elapsedMs, ...meta });
+      return { data: result.data, usage: { attempts: result.attempts, elapsedMs: result.elapsedMs }, meta: { ...meta } };
+    } catch (raw) {
+      const error = withStep(mapError(raw), name);
+      logOutcome(logger, {
+        step: name, ok: false, code: error.code, attempts: error.details?.attempts, elapsedMs: Date.now() - started, ...meta,
+      });
+      throw error;
+    } finally {
+      if (dir) await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {});
     }
   }
 
