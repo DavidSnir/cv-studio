@@ -57,8 +57,12 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: |
+            package-lock.json
             telegram/package-lock.json
             cv-preview/package-lock.json
+      # Drafting imports @cv-studio/core, which resolves zod from the repo-root node_modules.
+      - run: npm ci
+        working-directory: .
       # The bot imports CV Preview's application modules, which need its packages (Playwright).
       - run: npm ci
         working-directory: cv-preview

@@ -31,10 +31,12 @@ PREVIEW_SOURCES = ("comeet", "resume")
 def validate(operation, payload):
     allowed = {
         "status": set(),
+        "progress": set(),
         "saved": {"query", "company", "location", "seniority", "sort", "page", "source"},
         "detail": {"identity"},
         "remove": {"identity", "removal_approved"},
         "tracker": set(),
+        "rename": {"identity", "title", "company"},
         "track": {"identity", "status", "event_date", "note"},
         "untrack": {"identity", "event_id"},
         "search": {"keywords", "country", "pages", "max_requests", "search_approved"},
@@ -49,7 +51,7 @@ def validate(operation, payload):
     for name in ("query", "company", "location", "keywords"):
         if name in payload and (not isinstance(payload[name], str) or len(payload[name]) > 500):
             raise PreviewError(400, "invalid_input", "Use text fields of at most 500 characters.")
-    if operation in {"detail", "remove", "track", "untrack"} and not re.fullmatch(
+    if operation in {"detail", "remove", "rename", "track", "untrack"} and not re.fullmatch(
         r"[a-f0-9]{64}", str(payload.get("identity", ""))
     ):
         raise PreviewError(400, "invalid_identity", "Select a saved job from the list.")
@@ -66,6 +68,14 @@ def validate(operation, payload):
         note = payload.get("note", "")
         if not isinstance(note, str) or len(note) > 500:
             raise PreviewError(400, "invalid_input", "Use a note of at most 500 characters.")
+    if operation == "rename":
+        title = payload.get("title")
+        if not isinstance(title, str) or not title.strip() or len(title.strip()) > 200:
+            raise PreviewError(400, "invalid_title", "Use a job title of 1–200 characters.")
+        company = payload.get("company", "")
+        if not isinstance(company, str) or len(company.strip()) > 200:
+            message = "Use a company name of up to 200 characters."
+            raise PreviewError(400, "invalid_company", message)
     if operation == "untrack" and "event_id" in payload and (
         type(payload["event_id"]) is not int or payload["event_id"] < 1
     ):
@@ -132,11 +142,16 @@ def dispatch(operation, payload, settings):
     validate(operation, payload)
     if operation == "status":
         return {"has_api_key": bool(settings.api_key), "source": "comeet", "storage": "sqlite"}
+    if operation == "progress":
+        if not settings.database.exists():
+            return {"results": 0, "jobs": 0}
+        with closing(Database(settings.database)) as database:
+            return database.progress()
     if operation == "search" and not settings.api_key:
         raise PreviewError(
             503, "key_missing", "Set SERPER_API_KEY locally in job-hub/.env, then retry."
         )
-    if operation in {"saved", "detail", "remove", "tracker", "track", "untrack"} and (
+    if operation in {"saved", "detail", "remove", "rename", "tracker", "track", "untrack"} and (
         not settings.database.exists()
     ):
         if operation == "tracker":
@@ -144,7 +159,7 @@ def dispatch(operation, payload, settings):
         if operation != "saved":
             raise PreviewError(404, "job_not_found", "This job is no longer in the saved database.")
         return {"jobs": [], "total": 0, "page": payload.get("page", 1), "page_size": 20}
-    with closing(Database(settings.database)) as database:
+    with closing(Database(settings.database, studio=settings.studio)) as database:
         if operation == "tracker":
             return {"items": database.tracker(), "statuses": list(TRACK_STATUSES)}
         if operation == "track":
@@ -176,6 +191,19 @@ def dispatch(operation, payload, settings):
                     404, "job_not_found", "This job is no longer in the saved database."
                 )
             return {"removed": True, "identity": payload["identity"]}
+        if operation == "rename":
+            title = payload["title"].strip()
+            company = payload.get("company", "").strip() or None
+            rows = database.jobs(identity=payload["identity"], include_content=False)
+            if (
+                not rows
+                or rows[0]["source"] != "resume"
+                or not database.rename_job(payload["identity"], title, company, source="resume")
+            ):
+                raise PreviewError(
+                    404, "job_not_found", "This job is no longer in the saved database."
+                )
+            return {"identity": payload["identity"], "title": title, "company": company}
         if operation == "detail":
             rows = database.jobs(identity=payload["identity"])
             if not rows or rows[0]["source"] not in PREVIEW_SOURCES:

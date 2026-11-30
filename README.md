@@ -71,6 +71,11 @@ make off      # Stop both; preserve all saved data
 make restart  # Reload code and environment settings
 ```
 
+`make on` builds the UI and serves it with its API from one small local server
+(`cv-preview/server/app.js`); no Vite server runs. `make doctor` checks what this computer is missing,
+and `http://127.0.0.1:5173/__cv-preview/health` answers while the studio is up. After changing UI code,
+`make restart` rebuilds it.
+
 Aliases: `make up` / `make start` and `make down` / `make stop`. Without Make, use
 `node scripts/studio.mjs on` (or `off`, `restart`, `status`). Startup checks both packages, the
 Job Hub virtual environment, and Telegram settings before launching. Preview uses

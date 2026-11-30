@@ -33,7 +33,7 @@ export function dbPathFrom(values, env) {
 }
 
 // Opens a database that must already exist (read-only commands never create one).
-export function openExisting(dbPath) {
+export function openExisting(dbPath, { readOnly = false } = {}) {
   if (!fs.existsSync(dbPath)) throw new CliError(`No memory database at ${dbPath}.`);
-  return openMemory({ path: dbPath });
+  return openMemory({ path: dbPath, readOnly });
 }

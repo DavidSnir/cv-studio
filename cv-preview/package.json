@@ -4,14 +4,15 @@
   "private": true,
   "type": "module",
   "bin": {
-    "cv-to-pdf": "./bin/cv-to-pdf.js"
+    "cv-to-pdf": "./bin/cv-to-pdf.js",
+    "cv-fit": "./bin/cv-fit.js"
   },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
     "pdf": "node bin/cv-to-pdf.js",
-    "test:node": "node --test tests/server.test.js tests/inventory.test.js tests/cli.test.js tests/job-search.test.js tests/job-application.test.js tests/memory.test.js",
+    "test:node": "node --test tests/server.test.js tests/inventory.test.js tests/cli.test.js tests/job-search.test.js tests/job-application.test.js tests/memory.test.js tests/app.test.js",
     "test:e2e": "playwright test",
     "test": "npm run test:node && npm run test:e2e",
     "lint": "eslint . && npm run lint:scripts",

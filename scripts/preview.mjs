@@ -1,11 +1,19 @@
-import { createServer } from '../cv-preview/node_modules/vite/dist/node/index.js';
+// Builds the UI and serves it with the API. No Vite server runs.
+import { build } from '../cv-preview/node_modules/vite/dist/node/index.js';
+import { createStudioServer, studioHandlers } from '../cv-preview/server/app.js';
 
-const server = await createServer({
-  root: process.cwd(),
-  server: { host: '127.0.0.1', port: 5173, strictPort: true },
+const port = Number(process.env.CV_STUDIO_PORT) || 5173;
+await build({ root: process.cwd(), logLevel: 'warn' });
+const studio = studioHandlers();
+const server = createStudioServer(studio);
+await new Promise((ready, reject) => {
+  server.once('error', reject);
+  server.listen(port, '127.0.0.1', ready);
 });
-process.on('SIGINT', () => {
-  void server.close().then(() => process.exit(0));
+process.on('SIGINT', async () => {
+  server.close();
+  server.closeAllConnections();
+  await studio.close().catch((error) => console.error(`Shutdown: ${error.message}`));
+  process.exit(0);
 });
-await server.listen();
-server.printUrls();
+console.log(`CV Studio: http://127.0.0.1:${port}/`);

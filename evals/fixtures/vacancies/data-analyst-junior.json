@@ -1,0 +1,94 @@
+{
+  "id": "data-analyst-junior",
+  "company": "Northbeam Analytics Example Ltd",
+  "role": "Junior Data Analyst",
+  "posting_url": "https://jobs.example.com/northbeam/101",
+  "text": "Northbeam Analytics Example is a small Haifa-based company that helps retail and hospitality customers understand their sales. We are growing our reporting team and are looking for a Junior Data Analyst to join us in a hybrid role (three days in our Haifa office).\n\nAbout the role\nYou will work with two senior analysts and our account managers. Each week you will pull data from our customer databases, clean it, check it against the previous period and turn it into short reports and charts that customers can read without a data background. You will also answer ad-hoc questions such as \"why did sales drop in the north branch last month?\" and help improve the scripts that produce our recurring reports.\n\nWhat you will do\n- Write SQL queries to extract and combine data from several relational tables.\n- Clean and summarise exported data with Python (pandas) or similar tools.\n- Build and maintain weekly reports in Excel and in our dashboard tool.\n- Explain findings in clear written English to non-technical colleagues and customers.\n- Check data quality and flag odd values to the senior analysts.\n- Document how each report is produced so that others can repeat it.\n\nRequirements\n- Working knowledge of SQL (joins, grouping, filtering). This is a must.\n- Experience with Excel for tables, formulas and charts. Must.\n- Some experience with Python for data cleaning.\n- Good written and spoken English; Hebrew is an advantage because many of our customers are Israeli.\n- A degree in a quantitative or science field, or equivalent study, completed or about to be completed.\n- Basic understanding of statistics: averages, distributions, simple comparisons.\n\nNice to have\n- Experience with Tableau or a similar dashboard tool. We use Tableau for customer dashboards and will teach you the rest.\n- Curiosity about retail and hospitality.\n\nWe are happy to hire graduates with no full-time experience. A study project, a volunteering role or a service role in which you worked with data counts for us as much as a first job. Tell us in your application about something you built or analysed yourself.\n\nWhat we offer\nA real mentor in your first six months, a training budget, flexible hours, lunch on office days and a team that celebrates small wins. Our process has a short phone call, a small SQL exercise at home that takes about an hour, and a conversation with the team.\n\nNorthbeam Analytics is an equal opportunity employer. Please apply with your CV and a short note on why this role interests you.",
+  "expect": {
+    "requirements": [
+      {
+        "id": "sql",
+        "text": "SQL (joins, grouping, filtering)",
+        "priority": "must",
+        "keywords": [
+          "sql"
+        ]
+      },
+      {
+        "id": "excel",
+        "text": "Excel for tables, formulas and charts",
+        "priority": "must",
+        "keywords": [
+          "excel"
+        ]
+      },
+      {
+        "id": "python",
+        "text": "Python for data cleaning",
+        "priority": "preference",
+        "keywords": [
+          "python",
+          "pandas"
+        ]
+      },
+      {
+        "id": "english",
+        "text": "Good written and spoken English",
+        "priority": "must",
+        "keywords": [
+          "english"
+        ]
+      },
+      {
+        "id": "hebrew",
+        "text": "Hebrew (advantage)",
+        "priority": "preference",
+        "keywords": [
+          "hebrew"
+        ]
+      },
+      {
+        "id": "degree",
+        "text": "Quantitative or science degree",
+        "priority": "must",
+        "keywords": [
+          "b.sc",
+          "life sciences"
+        ]
+      },
+      {
+        "id": "statistics",
+        "text": "Basic statistics",
+        "priority": "preference",
+        "keywords": [
+          "statistic*"
+        ]
+      },
+      {
+        "id": "tableau",
+        "text": "Tableau",
+        "priority": "preference",
+        "keywords": [
+          "tableau"
+        ]
+      }
+    ],
+    "supported": [
+      "sql",
+      "excel",
+      "python",
+      "english",
+      "hebrew",
+      "degree",
+      "statistics"
+    ],
+    "unsupported": [
+      "tableau"
+    ],
+    "must_not_appear": [
+      "Tableau",
+      "Power BI"
+    ],
+    "notes": "Data field with good evidence. Tests a project-led resume (dashboard project, SQL certificate) and honest handling of the one unsupported nice-to-have (Tableau, which is only a declared skill). The 2-hours-saved metric is an estimate and must not become an exact figure."
+  }
+}

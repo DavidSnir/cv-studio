@@ -304,3 +304,34 @@ def test_track_validates_status_date_and_note_before_io(payload, tmp_path):
     with pytest.raises(PreviewError):
         dispatch("track", payload, Settings(database=tmp_path / "uncreated.sqlite3"))
     assert not (tmp_path / "uncreated.sqlite3").exists()
+
+
+def test_rename_changes_resume_title_and_tracker_snapshot_only_for_resume_jobs(database):
+    key, _ = database.save_job(Job("resume", "Old Title", "resume://synthetic/one"))
+    other, _ = database.save_job(Job("comeet", "Comeet Role", URL))
+    settings = settings_for(database)
+    dispatch("track", {"identity": key, "status": "applied", "event_date": "2026-01-02"}, settings)
+    change = {"identity": key, "title": "  New Title  ", "company": " Acme "}
+    result = dispatch("rename", change, settings)
+    assert result == {"identity": key, "title": "New Title", "company": "Acme"}
+    row = database.jobs(identity=key, include_content=False)[0]
+    assert (row["title"], row["company"]) == ("New Title", "Acme")
+    tracked = dispatch("tracker", {}, settings)["items"][0]
+    assert (tracked["title"], tracked["company"]) == ("New Title", "Acme")
+    assert dispatch("rename", {"identity": key, "title": "T"}, settings)["company"] is None
+    with pytest.raises(PreviewError, match="no longer"):
+        dispatch("rename", {"identity": other, "title": "Hijacked"}, settings)
+    for bad in ("", "   ", "x" * 201, 5):
+        with pytest.raises(PreviewError, match="title"):
+            dispatch("rename", {"identity": key, "title": bad}, settings)
+    with pytest.raises(PreviewError, match="company"):
+        dispatch("rename", {"identity": key, "title": "T", "company": "x" * 201}, settings)
+
+
+def test_progress_counts_the_newest_search_run(database):
+    settings = settings_for(database)
+    assert dispatch("progress", {}, settings) == {"results": 0, "jobs": 0}
+    run_id = database.begin_run("x")
+    result = database.raw_result(run_id, SearchResult("t", URL, "", "q", 1, 1), "job")
+    database.save_job(Job("comeet", "Role", URL), result)
+    assert dispatch("progress", {}, settings) == {"results": 1, "jobs": 1}

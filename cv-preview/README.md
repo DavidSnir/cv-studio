@@ -69,7 +69,7 @@ When the memory database exists (`memory.sqlite3` in `CV_STUDIO_DATA`, default `
 
 The **Memory editor** panel under the graph lets you add, edit and delete entries, facts, links (with their type) and preferences. Nothing is written when you press **Review change**: the server only *proposes* the change, and a dialog shows the exact diff and any warnings. **Approve** commits it (recorded as actor `cv-preview`); **Discard**, Escape, or closing the dialog leaves memory untouched. A proposal the core rejects shows its errors next to the form and opens no dialog. If memory changed elsewhere (for example from the CLI) after you opened the review, Approve is refused as stale; discard it and make the change again. Private entries still appear only under **Show private entries**, and the diff always shows private content to you as stored, so do not share screenshots of it.
 
-The endpoints are served by the local Vite server only: `GET /__cv-preview/inventory` (graph), `GET /__cv-preview/memory/entry?id=…` (details with facts; source references are never returned), and `POST /__cv-preview/memory/{propose,commit,discard}`. The inventory endpoint applies the same guard as the memory routes whenever it serves the memory graph (the YAML reader keeps its older same-origin check). Reads open the database read-only, so they never create, migrate or write it. `/propose` accepts only the editor's operations (entries, facts, links, preferences), never the profile or sources, and `/commit` and `/discard` act only on proposals this server process issued. All memory routes accept loopback hosts and same-origin requests carrying the `X-CV-Studio: memory` header, JSON bodies up to 256 KB and at most 50 changes, and answer failures with a uniform `{ code, error }` body. The editor has no access to SQL or to the database file; the graph is limited to 1,000 nodes.
+The endpoints are served by the local servers only (`make on`, or Vite in development): `GET /__cv-preview/inventory` (graph), `GET /__cv-preview/memory/entry?id=…` (details with facts; source references are never returned), and `POST /__cv-preview/memory/{propose,commit,discard}`. The inventory endpoint applies the same guard as the memory routes whenever it serves the memory graph (the YAML reader keeps its older same-origin check). Reads open the database read-only, so they never create, migrate or write it. `/propose` accepts only the editor's operations (entries, facts, links, preferences), never the profile or sources, and `/commit` and `/discard` act only on proposals this server process issued. All memory routes accept loopback hosts and same-origin requests carrying the `X-CV-Studio: memory` header, JSON bodies up to 256 KB and at most 50 changes, and answer failures with a uniform `{ code, error }` body. The editor has no access to SQL or to the database file; the graph is limited to 1,000 nodes.
 
 ### Job search
 
@@ -85,7 +85,7 @@ Use **Reload saved jobs** to reconnect after updating settings.
    no quoted phrase, role-specific additions, or broader fallback queries.
    Pages/query defaults to 1, and the maximum Serper request attempts to 6 (including retries). Limits
    are editable up to 3 pages/query and 18 attempts. Clicking Search explicitly approves those public
-   requests and their possible API-credit cost. Searches may take several minutes; duplicate searches
+   requests and their possible API-credit cost. Searches may take several minutes and keep running if you reload or close the page (the tab shows the progress when you return); duplicate searches
    are blocked and failed requests are never automatically resubmitted by the UI.
 2. Read the list of **extracted jobs**, not raw Google matches or company boards. Select a card to
    read its original description, separate requirements when available, verification status, dates,
@@ -214,3 +214,14 @@ npm test
 `npm test` runs CLI/server checks against temporary synthetic folders, then browser tests with mocked project documents, inventory graphs, job-search responses, and native file handles. It never writes fixtures into real inventory, resume, or export folders or spends Serper credits. Checks cover PDF output, file validation, overwrite/conflict protection, path escapes, cross-origin requests, inventory integrity, editing/saving, safe rendering, print/mobile layout, graph interactions, and preservation of unsaved edits. Job search adds lazy loading, explicit paid-search approval, request limits, saved filters/pagination, details, honest partial reports, credential isolation, concurrency/disconnect handling, and safe content tests. Application checks cover local review/approval, form/PDF validation, real-browser iframe handling against synthetic responses, destination restrictions, page retry blocking, attempt persistence, duplicate protection, and lost-response reconciliation; no live applications are sent. Python bridge/SQLite integration tests live in `../job-hub/tests/` and use synthetic databases and mock HTTP only.
 
 Browser tests use installed Microsoft Edge by default. Set `$env:PLAYWRIGHT_CHANNEL = "chrome"` to use installed Chrome instead. For bundled Chromium, run `npx playwright install chromium` and set `$env:PLAYWRIGHT_CHANNEL = "chromium"`. Native picker folder memory and write permissions are tested with mocked APIs, not by automating operating system dialogs.
+
+## Page-fit check
+
+`cv-fit` renders Markdown with the same renderer and A4 print styles as the PDF export and reports whether it fits one page. It writes nothing.
+
+```powershell
+node cv-preview/bin/cv-fit.js "path/to/resume.md"
+Get-Content draft.md | node cv-preview/bin/cv-fit.js --stdin --json
+```
+
+Exit code **0** means one page, **2** means it renders but is longer, **1** means invalid arguments or failure. `--json` prints `fits`, `pages`, `overflowMm` (negative when there is free space), `overflowPercent`, `overflowLines` (body lines to cut), `freeLines`, `words` and per-section `sections` sizes. Accepts `--style`, `--spacing` and `--browser` like the PDF export. Results depend on the installed browser and fonts.

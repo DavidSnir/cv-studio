@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
@@ -8,7 +9,7 @@ const fail = (status, code, message) => Object.assign(new Error(message), { stat
 const configuration = new Set(['SERPER_API_KEY', 'JOBHUB_DATABASE', 'SERPER_COUNTRY', 'SERPER_LANGUAGE',
   'SERPER_REQUEST_INTERVAL', 'JOBHUB_FETCH_INTERVAL', 'JOBHUB_QUERY_TEMPLATES']);
 
-async function environment(directory) {
+async function environment(directory, studioPath) {
   let values = {};
   try { values = parseEnv(await readFile(join(directory, '.env'), 'utf8')); }
   catch (error) { if (error.code !== 'ENOENT') throw fail(503, 'configuration', 'Check job-hub/.env locally.'); }
@@ -18,12 +19,15 @@ async function environment(directory) {
     if (key in process.env) inherited[key] = process.env[key];
     else if (key in values) inherited[key] = values[key];
   }
+  // Set only by this server, never by .env or the shell: Job Hub tracks there once the file exists.
+  delete inherited.JOBHUB_STUDIO;
+  if (studioPath) inherited.JOBHUB_STUDIO = studioPath;
   return { ...inherited, PYTHONUNBUFFERED: '1' };
 }
 
-export function createJobSearchRunner(directory) {
+export function createJobSearchRunner(directory, { studioPath = null } = {}) {
   return async (operation, payload, { signal } = {}) => {
-    const env = await environment(directory);
+    const env = await environment(directory, studioPath);
     if (signal?.aborted) throw fail(409, 'interrupted', 'Search connection closed. Reload saved jobs before retrying.');
     return new Promise((resolve, reject) => {
       const python = join(directory, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
@@ -87,7 +91,31 @@ async function readBody(request) {
 export function createJobSearchLibrary(directory, { run = createJobSearchRunner(directory) } = {}) {
   let mutating = false;
   let active = 0;
-  return async (request, response, next) => {
+  // A search outlives the request that started it; the page asks for its state until it ends.
+  let search = null;
+  let stopSearch = null;
+  const failure = (error) => ({ code: error.code || 'unavailable',
+    error: error.status ? error.message : 'Job search is temporarily unavailable. Reload saved jobs before retrying.' });
+  function startSearch(payload) {
+    const controller = new AbortController();
+    stopSearch = () => controller.abort();
+    const current = { id: randomUUID(), state: 'running', started_at: new Date().toISOString() };
+    search = current;
+    Promise.resolve()
+      .then(() => run('search', payload, { signal: controller.signal }))
+      .then((data) => Object.assign(current, { state: 'done', data }),
+        (error) => Object.assign(current, { state: 'failed', ...failure(error) }))
+      .finally(() => { mutating = false; stopSearch = null; });
+    return current;
+  }
+  async function searchState() {
+    if (!search) return { run: null };
+    if (search.state !== 'running') return { run: search };
+    // Progress is a courtesy: a failed read leaves the run as it is.
+    const progress = await run('progress', {}, {}).catch(() => null);
+    return { run: search.state === 'running' ? { ...search, progress } : search };
+  }
+  const library = async (request, response, next) => {
     const url = new URL(request.url, 'http://localhost');
     if (url.pathname !== prefix && !url.pathname.startsWith(`${prefix}/`)) return next();
     let counted = false;
@@ -122,6 +150,7 @@ export function createJobSearchLibrary(directory, { run = createJobSearchRunner(
       if (request.method === 'GET') {
         if (route === '/status' && !url.search) operation = 'status';
         else if (route === '/tracker' && !url.search) operation = 'tracker';
+        else if (route === '/run' && !url.search) operation = 'run';
         else if (route === '/saved') {
           const allowed = new Set(['query', 'company', 'location', 'seniority', 'sort', 'page', 'source']);
           if ([...url.searchParams.keys()].some((key) => !allowed.has(key)) || [...allowed].some((key) => url.searchParams.getAll(key).length > 1)) throw fail(400, 'filter', 'Unsupported saved-job filter.');
@@ -132,37 +161,45 @@ export function createJobSearchLibrary(directory, { run = createJobSearchRunner(
           operation = 'detail'; payload.identity = route.slice('/detail/'.length);
         } else throw fail(404, 'route', 'That job-search operation is unavailable.');
       } else {
-        if (!['/search', '/remove', '/track', '/untrack'].includes(route) || url.search) throw fail(404, 'route', 'That job-search operation is unavailable.');
+        if (!['/search', '/remove', '/rename', '/track', '/untrack'].includes(route) || url.search) throw fail(404, 'route', 'That job-search operation is unavailable.');
         if (!/^application\/json(?:;|$)/i.test(request.headers['content-type'] || '')) throw fail(415, 'content_type', 'Send JSON from Job search.');
         if (Number(request.headers['content-length']) > 8000) throw fail(413, 'request_limit', 'Job-search options are too large.');
         payload = await readBody(request);
         operation = route.slice(1);
-        const allowed = new Set({ remove: ['identity', 'removal_approved'], track: ['identity', 'status', 'event_date', 'note'],
+        const allowed = new Set({ remove: ['identity', 'removal_approved'], rename: ['identity', 'title', 'company'], track: ['identity', 'status', 'event_date', 'note'],
           untrack: ['identity', 'event_id'] }[operation] || ['keywords', 'country', 'pages', 'max_requests', 'search_approved']);
         if (Object.keys(payload).some((key) => !allowed.has(key))) throw fail(400, 'option', 'Unsupported search option.');
         if (operation === 'remove') {
           if (payload.removal_approved !== true) throw fail(400, 'approval_required', 'Confirm removal of this saved opportunity.');
           if (typeof payload.identity !== 'string' || !/^[a-f0-9]{64}$/.test(payload.identity)) throw fail(400, 'invalid_identity', 'Select a saved job from the list.');
         } else if (operation === 'search' && payload.search_approved !== true) throw fail(400, 'approval_required', 'Approve this credit-using search first.');
-        // Tracker edits are small independent SQLite writes and may run during a search.
+        // Tracker edits and renames are small independent SQLite writes and may run during a search.
         if (operation === 'search' || operation === 'remove') {
           if (mutating) throw fail(409, 'mutation_running', 'A search or removal is already running. Wait before changing saved jobs.');
           mutating = ownsMutation = true;
         }
       }
+      if (operation === 'run') return send(200, await searchState());
+      if (operation === 'search') {
+        ownsMutation = false; // held until the run ends
+        return send(202, { run: startSearch(payload) });
+      }
       send(200, await run(operation, payload, { signal: controller.signal }));
     } catch (error) {
-      send(error.status || 500, { code: error.code || 'unavailable',
-        error: error.status ? error.message : 'Job search is temporarily unavailable. Reload saved jobs before retrying.' });
+      send(error.status || 500, failure(error));
     } finally {
       if (ownsMutation) mutating = false;
       if (counted) active -= 1;
     }
   };
+  library.close = () => stopSearch?.();
+  return library;
 }
 
-export function jobSearchPlugin(directory) {
-  return { name: 'local-job-search',
-    configureServer(server) { server.middlewares.use(createJobSearchLibrary(directory)); },
-    configurePreviewServer(server) { server.middlewares.use(createJobSearchLibrary(directory)); } };
+export function jobSearchPlugin(directory, { studioPath = null } = {}) {
+  // Braces matter: Vite calls whatever configureServer returns.
+  const configure = (server) => {
+    server.middlewares.use(createJobSearchLibrary(directory, { run: createJobSearchRunner(directory, { studioPath }) }));
+  };
+  return { name: 'local-job-search', configureServer: configure, configurePreviewServer: configure };
 }

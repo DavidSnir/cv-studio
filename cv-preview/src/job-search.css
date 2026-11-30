@@ -101,6 +101,9 @@ body[data-workspace="tracker"] .app-footer { display: none; }
 
 .rt-company { color: var(--accent); font-size: 11px; font-weight: 650; white-space: nowrap; }
 .rt-role { font-weight: 500; min-width: 160px; }
+.rt-edit-btn { margin-inline-start: 8px; font-size: 11px; }
+.rt-title-form { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.rt-title-form input { font: 13px inherit; border: 1px solid #cdd5c9; border-radius: 5px; padding: 7px 9px; background: #fff; color: #253c3b; min-width: 180px; flex: 1; }
 .rt-status-cell { white-space: nowrap; min-width: 150px; }
 .rt-status-cell .js-status { display: inline-block; }
 .rt-since { display: block; font-size: 11px; color: var(--muted); margin-top: 3px; }

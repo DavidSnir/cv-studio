@@ -8,6 +8,7 @@ The database path defaults to data/jobs.sqlite3 (JOBHUB_DATABASE overrides it).
 Resume folders already imported are updated silently; no duplicates are created.
 """
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -15,7 +16,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
 from job_hub.config import Settings
-from job_hub.database import Database
+from job_hub.database import Database, job_identity
 from job_hub.models import Job
 
 
@@ -33,6 +34,19 @@ def parse_gaps(gaps_path: Path) -> tuple[str | None, str | None]:
         text = gaps_path.read_text(encoding="utf-8")
     except OSError:
         return None, None
+
+    # Pipeline output has front matter with JSON-quoted values; older reports are free-form.
+    front = re.match(r"---\n(.*?)\n---\n", text, re.DOTALL)
+    if front:
+        values = {}
+        for line in front.group(1).splitlines():
+            key, _, raw = line.partition(": ")
+            if key in ("company", "role"):
+                try:
+                    values[key] = json.loads(raw)
+                except ValueError:
+                    pass
+        return values.get("company"), values.get("role")
 
     # Combined "Company / role: X — Y[,;...]" format
     m = re.search(
@@ -95,6 +109,14 @@ def main():
             job_url=f"resume://agent/resumes/{folder.name}",
             status="active",
         )
+        # Keep a title and company the user edited in CV Preview; re-import must not overwrite it.
+        existing = db.connection.execute(
+            "SELECT title,company FROM jobs WHERE identity=?", (job_identity(job),)
+        ).fetchone()
+        if existing and existing["title"]:
+            job.title = role = existing["title"]
+            if existing["company"]:
+                job.company = company = existing["company"]
         _, is_new = db.save_job(job)
         label = "added" if is_new else "updated"
         print(f"[{label}] {company or '(unknown company)'} — {role}")

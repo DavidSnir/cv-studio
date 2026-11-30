@@ -1,0 +1,177 @@
+{
+  "kind": "engine-check",
+  "created": "2026-11-26T08:58:40.173Z",
+  "git_commit": "72c9e12",
+  "opencode_version": null,
+  "model": "sonnet",
+  "transport": "print",
+  "vacancies": [
+    {
+      "id": "content-coordinator-junior",
+      "status": "ok",
+      "elapsed_ms": 40971,
+      "steps": {
+        "requirements": {
+          "valid": true,
+          "attempts": 1,
+          "elapsed_ms": 7656,
+          "ids_ok": true
+        },
+        "evidence": {
+          "valid": true,
+          "attempts": 1,
+          "elapsed_ms": 16755,
+          "ids_ok": false,
+          "invalid_ids": [
+            "evidence: unknown fact project-newsletter"
+          ]
+        },
+        "draft": {
+          "valid": true,
+          "attempts": 1,
+          "elapsed_ms": 16560,
+          "ids_ok": true
+        }
+      }
+    },
+    {
+      "id": "customer-success-junior",
+      "status": "ok",
+      "elapsed_ms": 40407,
+      "steps": {
+        "requirements": {
+          "valid": true,
+          "attempts": 1,
+          "elapsed_ms": 7911,
+          "ids_ok": true
+        },
+        "evidence": {
+          "valid": true,
+          "attempts": 1,
+          "elapsed_ms": 16716,
+          "ids_ok": true
+        },
+        "draft": {
+          "valid": true,
+          "attempts": 1,
+          "elapsed_ms": 15780,
+          "ids_ok": true
+        }
+      }
+    },
+    {
+      "id": "data-analyst-junior",
+      "status": "ok",
+      "elapsed_ms": 42728,
+      "steps": {
+        "requirements": {
+          "valid": true,
+          "attempts": 1,
+          "elapsed_ms": 8650,
+          "ids_ok": true
+        },
+        "evidence": {
+          "valid": true,
+          "attempts": 1,
+          "elapsed_ms": 16873,
+          "ids_ok": true
+        },
+        "draft": {
+          "valid": true,
+          "attempts": 1,
+          "elapsed_ms": 17205,
+          "ids_ok": true
+        }
+      }
+    },
+    {
+      "id": "devops-junior",
+      "status": "ok",
+      "elapsed_ms": 38847,
+      "steps": {
+        "requirements": {
+          "valid": true,
+          "attempts": 1,
+          "elapsed_ms": 7130,
+          "ids_ok": true
+        },
+        "evidence": {
+          "valid": true,
+          "attempts": 1,
+          "elapsed_ms": 14498,
+          "ids_ok": true
+        },
+        "draft": {
+          "valid": true,
+          "attempts": 1,
+          "elapsed_ms": 17219,
+          "ids_ok": true
+        }
+      }
+    },
+    {
+      "id": "lab-assistant-research",
+      "status": "ok",
+      "elapsed_ms": 39618,
+      "steps": {
+        "requirements": {
+          "valid": true,
+          "attempts": 1,
+          "elapsed_ms": 7999,
+          "ids_ok": true
+        },
+        "evidence": {
+          "valid": true,
+          "attempts": 1,
+          "elapsed_ms": 17593,
+          "ids_ok": true
+        },
+        "draft": {
+          "valid": true,
+          "attempts": 1,
+          "elapsed_ms": 14026,
+          "ids_ok": true
+        }
+      }
+    },
+    {
+      "id": "qa-tester-junior",
+      "status": "ok",
+      "elapsed_ms": 36868,
+      "steps": {
+        "requirements": {
+          "valid": true,
+          "attempts": 1,
+          "elapsed_ms": 6775,
+          "ids_ok": true
+        },
+        "evidence": {
+          "valid": true,
+          "attempts": 1,
+          "elapsed_ms": 13404,
+          "ids_ok": true
+        },
+        "draft": {
+          "valid": true,
+          "attempts": 1,
+          "elapsed_ms": 16689,
+          "ids_ok": true
+        }
+      }
+    }
+  ],
+  "summary": {
+    "step_valid_rate": {
+      "requirements": 1,
+      "evidence": 1,
+      "draft": 1
+    },
+    "step_ids_ok_rate": {
+      "requirements": 1,
+      "evidence": 0.8333333333333334,
+      "draft": 1
+    },
+    "completed": 6,
+    "total": 6
+  }
+}

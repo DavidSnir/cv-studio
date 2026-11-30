@@ -25,3 +25,9 @@ cv-preview/test-results/
 
 # Private data folder (memory.sqlite3, later studio.sqlite3); override with CV_STUDIO_DATA
 /data/
+
+# Eval run outputs and temporary copies (synthetic only)
+/evals/.local/
+
+# Job Hub database created under agent/ (user data)
+/agent/data/

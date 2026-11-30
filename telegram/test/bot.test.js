@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createAgentService } from '../src/agent.js';
+import { createFlowState } from '../src/bot/flow-state.js';
 import { createBot } from '../src/bot.js';
 import { loadProfile } from '../src/profile.js';
 import { hashFile } from '../src/resume.js';
@@ -13,9 +14,10 @@ import {
 } from './helpers.js';
 
 async function harness(t, overrides = {}) {
-  const directory = await mkdtemp(join(tmpdir(), 'cv-studio-telegram-'));
-  const store = openStore(join(directory, '.local', 'state.sqlite3'));
-  t.after(async () => {
+  // restartOf: a second bot on the first one's database, as after a restart.
+  const directory = overrides.restartOf?.directory ?? await mkdtemp(join(tmpdir(), 'cv-studio-telegram-'));
+  const store = overrides.restartOf?.store ?? openStore(join(directory, '.local', 'state.sqlite3'));
+  if (!overrides.restartOf) t.after(async () => {
     store.close();
     await rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }).catch(() => {});
   });
@@ -736,4 +738,59 @@ test('/new falls back to generic slug when company and role cannot be parsed', a
   const app = h.store.applications()[0];
   assert.ok(app.slug.length > 0);
   assert.ok(h.sent().some((text) => /Drafting v1/.test(text)));
+});
+
+test('a profile setup and a /new request carry on after a restart', async (t) => {
+  const first = await harness(t);
+  await first.update({ text: '/setup' });
+  await first.update({ text: 'Dana' });
+  const second = await harness(t, { restartOf: first });
+  await second.update({ text: 'Levi' });
+  assert.match(second.lastSent(), /^Email/);
+  await second.update({ text: '/cancel' });
+  await second.update({ text: '/new' });
+  const third = await harness(t, { restartOf: first });
+  await third.update({ text: '/cancel' });
+  assert.match(third.lastSent(), /New draft cancelled/);
+});
+
+test('a requested change survives a restart; an approval waiting for the profile does not', async (t) => {
+  const first = await harness(t);
+  const app = await seedApplication(first.store, { state: 'pdf_ready' });
+  const other = await seedApplication(first.store, { jobIdentity: identity('b'), slug: 'other', state: 'awaiting_profile' });
+  await first.update({ callbackData: `rc:${app.id}:1` });
+  first.store.recover();
+  assert.equal(first.store.application(app.id).state, 'revision_requested');
+  assert.equal(first.store.application(other.id).state, 'pdf_ready');
+});
+
+test('a setup answer given days later after a restart still goes to the wizard, never to a model', async (t) => {
+  const first = await harness(t);
+  await seedApplication(first.store, { state: 'drafting_failed' });
+  await first.update({ text: '/setup' });
+  await first.update({ text: 'Dana' });
+  const later = Date.now() + 3 * 24 * 60 * 60_000;
+  t.mock.method(Date, 'now', () => later);
+  // The harness agent throws on any turn, and no draft may start from this answer.
+  const second = await harness(t, { restartOf: first });
+  await second.update({ text: 'Levi' });
+  assert.match(second.lastSent(), /^Email/);
+  assert.equal(first.store.applications()[0].state, 'drafting_failed');
+  assert.equal(first.store.applications()[0].version, 1);
+});
+
+test('only the requirements given to /new are kept across a restart', () => {
+  const settings = new Map();
+  const store = {
+    getSetting: (key) => settings.get(key) ?? null,
+    setSetting: (key, value) => settings.set(key, value),
+    clearSetting: (key) => settings.delete(key),
+  };
+  const first = createFlowState(store);
+  first.setVacancy('saved-job', 'pasted');
+  first.keepVacancy('new-draft', 'requirements');
+  assert.equal(first.vacancy('saved-job'), 'pasted');
+  const second = createFlowState(store);
+  assert.equal(second.vacancy('saved-job'), undefined);
+  assert.equal(second.vacancy('new-draft'), 'requirements');
 });

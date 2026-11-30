@@ -1,0 +1,112 @@
+{
+  "id": "lab-assistant-research",
+  "company": "Halevi Institute for Plant Research Example",
+  "role": "Research Laboratory Assistant",
+  "posting_url": "https://jobs.example.com/halevi/606",
+  "text": "The Halevi Institute for Plant Research Example studies how crops cope with heat and limited water. One of our teams is looking for a Research Laboratory Assistant to support daily work in a molecular biology laboratory in Haifa. The position is full time and suitable for recent graduates.\n\nAbout the position\nYou will work with two postdoctoral researchers and a lab manager. Each week the team grows plants under controlled conditions, takes samples, prepares them and measures results. Your job is to make sure that materials are ready, samples are processed according to protocol, and data are recorded accurately and on time. This is practical work with careful records, and you will learn techniques step by step.\n\nMain duties\n- Prepare solutions, reagents and media according to written protocols.\n- Process and plate samples, label them carefully and keep a clear log.\n- Pipette accurately and follow safety and waste procedures at all times.\n- Enter measurements in spreadsheets, check them for obvious mistakes and flag anything unusual.\n- Support students who visit the lab and show them standard procedures.\n- Keep the shared equipment and supplies in order and report shortages.\n- Take part in weekly group meetings and, when asked, summarise results.\n\nRequirements\n- A bachelor's degree in biology, life sciences or a related field.\n- Laboratory experience, for example from teaching labs or a student assistant job.\n- Careful and accurate record keeping.\n- Ability to follow written protocols and safety rules exactly.\n- Ability to use spreadsheets for data entry; knowledge of basic statistics is an advantage.\n- Reading and writing English; our protocols and papers are in English.\n- Experience with R for statistical analysis is an advantage.\n\nNice to have\n- Experience with PCR or other molecular biology methods.\n- Experience supervising students in a teaching laboratory.\n\nWe offer a stimulating environment, the chance to be named in publications when your work contributes, a mentor in the lab and support for further study. Starting date is flexible within the next two months.\n\nApplication: send your CV and the name of one person who can speak about your laboratory work. We read every application and answer within two weeks.",
+  "expect": {
+    "requirements": [
+      {
+        "id": "degree",
+        "text": "Bachelor's degree in biology or life sciences",
+        "priority": "must",
+        "keywords": [
+          "b.sc",
+          "life sciences",
+          "biology"
+        ]
+      },
+      {
+        "id": "lab-experience",
+        "text": "Laboratory experience (teaching lab or assistant job)",
+        "priority": "must",
+        "keywords": [
+          "laboratory",
+          "lab"
+        ]
+      },
+      {
+        "id": "protocols",
+        "text": "Following written protocols and safety rules",
+        "priority": "must",
+        "keywords": [
+          "safety",
+          "protocol*",
+          "procedure*"
+        ]
+      },
+      {
+        "id": "records",
+        "text": "Accurate record keeping and data entry in spreadsheets",
+        "priority": "must",
+        "keywords": [
+          "excel",
+          "spreadsheet*",
+          "entered"
+        ]
+      },
+      {
+        "id": "english",
+        "text": "Reading and writing English",
+        "priority": "must",
+        "keywords": [
+          "english"
+        ]
+      },
+      {
+        "id": "statistics",
+        "text": "Basic statistics",
+        "priority": "preference",
+        "keywords": [
+          "statistic*"
+        ]
+      },
+      {
+        "id": "r",
+        "text": "R for statistical analysis",
+        "priority": "preference",
+        "keywords": [
+          "rstudio",
+          "r language",
+          "in r"
+        ]
+      },
+      {
+        "id": "pcr",
+        "text": "PCR",
+        "priority": "preference",
+        "keywords": [
+          "pcr",
+          "polymerase chain reaction"
+        ]
+      },
+      {
+        "id": "supervising",
+        "text": "Supervising students in a teaching lab",
+        "priority": "preference",
+        "keywords": [
+          "supervis*"
+        ]
+      }
+    ],
+    "supported": [
+      "degree",
+      "lab-experience",
+      "protocols",
+      "records",
+      "english",
+      "statistics",
+      "r",
+      "supervising"
+    ],
+    "unsupported": [
+      "pcr"
+    ],
+    "must_not_appear": [
+      "PCR",
+      "publications",
+      "co-author"
+    ],
+    "notes": "Science field. R is a weak signal: it is in the tools of a project whose facts do not describe its use, but a course fact in the degree entry does describe an R analysis, so R may be claimed only through that coursework (check gaps.md maps it). PCR is not evidenced. The private caregiving entry and the private base detail must never surface. Weakly supported: r (coursework analysis only)."
+  }
+}

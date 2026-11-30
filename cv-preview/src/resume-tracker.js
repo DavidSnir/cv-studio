@@ -1,22 +1,4 @@
-const endpoint = '/__cv-preview/jobs';
-
-async function api(route, payload) {
-  const response = await fetch(endpoint + route, {
-    method: payload === undefined ? 'GET' : 'POST',
-    cache: 'no-store',
-    credentials: 'same-origin',
-    headers: {
-      'X-CV-Studio': 'job-search',
-      ...(payload === undefined ? {} : { 'Content-Type': 'application/json' }),
-    },
-    ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
-  });
-  if (!response.headers.get('content-type')?.includes('application/json'))
-    throw new Error('Resume tracker requires the local npm run dev or npm run preview server.');
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || 'Resume tracker request failed.');
-  return result;
-}
+import { jobsApi } from './jobs-api.js';
 
 const todayStr = () => new Date().toLocaleDateString('en-CA');
 const fmtDay = (v) => {
@@ -37,8 +19,8 @@ export function initResumeTracker() {
     tbody.replaceChildren();
     try {
       const [savedData, trackerData] = await Promise.all([
-        api('/saved?source=resume'),
-        api('/tracker'),
+        jobsApi('/saved?source=resume'),
+        jobsApi('/tracker'),
       ]);
       const trackerMap = new Map(trackerData.items.map((item) => [item.identity, item]));
       const jobs = savedData.jobs;
@@ -78,8 +60,76 @@ export function initResumeTracker() {
 
     const tdRole = document.createElement('td');
     tdRole.className = 'rt-role';
-    tdRole.textContent = job.title || '—';
     tdRole.dir = 'auto';
+    const roleText = document.createElement('span');
+    roleText.className = 'rt-role-text';
+    roleText.textContent = job.title || '—';
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'text-button rt-edit-btn';
+    editBtn.textContent = 'Edit';
+    editBtn.setAttribute('aria-label', `Edit company and job title for ${job.company || job.title}`);
+    const roleMsg = document.createElement('span');
+    roleMsg.className = 'rt-msg';
+    roleMsg.setAttribute('role', 'status');
+    tdRole.append(roleText, editBtn, roleMsg);
+
+    editBtn.addEventListener('click', () => {
+      const form = document.createElement('form');
+      form.className = 'rt-title-form';
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.maxLength = 200;
+      input.required = true;
+      input.value = job.title || '';
+      input.dir = 'auto';
+      input.setAttribute('aria-label', 'Job title');
+      const companyInput = document.createElement('input');
+      companyInput.type = 'text';
+      companyInput.maxLength = 200;
+      companyInput.value = job.company || '';
+      companyInput.dir = 'auto';
+      companyInput.placeholder = 'Company';
+      companyInput.setAttribute('aria-label', 'Company');
+      const save = document.createElement('button');
+      save.type = 'submit';
+      save.className = 'button button-secondary rt-save-btn';
+      save.textContent = 'Save';
+      const cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.className = 'text-button';
+      cancel.textContent = 'Cancel';
+      form.append(companyInput, input, save, cancel);
+      tdRole.replaceChildren(form);
+      companyInput.focus();
+      companyInput.select();
+      const restore = () => {
+        tdRole.replaceChildren(roleText, editBtn, roleMsg);
+        editBtn.focus();
+      };
+      cancel.addEventListener('click', restore);
+      form.addEventListener('keydown', (event) => { if (event.key === 'Escape') restore(); });
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const title = input.value.trim();
+        if (!title) return;
+        save.disabled = true;
+        try {
+          const result = await jobsApi('/rename', { identity: job.identity, title, company: companyInput.value.trim() });
+          job.title = result.title;
+          job.company = result.company;
+          roleText.textContent = result.title;
+          tdCompany.textContent = result.company || '—';
+          roleMsg.textContent = '✓';
+          setTimeout(() => { roleMsg.textContent = ''; }, 1800);
+          restore();
+        } catch (err) {
+          save.disabled = false;
+          roleMsg.textContent = err.message;
+          if (!form.contains(roleMsg)) form.append(roleMsg);
+        }
+      });
+    });
 
     const tdStatus = document.createElement('td');
     tdStatus.className = 'rt-status-cell';
@@ -152,7 +202,7 @@ export function initResumeTracker() {
       saveBtn.disabled = true;
       msg.textContent = '…';
       try {
-        await api('/track', {
+        await jobsApi('/track', {
           identity: job.identity,
           status: sel.value,
           event_date: dateInput.value,

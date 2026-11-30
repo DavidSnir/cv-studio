@@ -1,0 +1,101 @@
+{
+  "id": "content-coordinator-junior",
+  "company": "Sunrise Foods Collective Example",
+  "role": "Content and Marketing Coordinator",
+  "posting_url": "https://jobs.example.com/sunrise/505",
+  "text": "Sunrise Foods Collective Example is a cooperative of small Israeli food producers. We sell through a website, a monthly subscription box and farmers' markets, and our small marketing team needs a Content and Marketing Coordinator to keep our story fresh. The position is part-time-friendly (about 30 hours a week) and based in Haifa.\n\nYour work\nYou will plan and write the content that tells customers who makes our products: a monthly e-mail newsletter, short product descriptions, website updates and posts for our social channels. You will gather facts from producers, edit them into clear, warm, accurate copy and keep a simple calendar so that everything goes out on time. You will also look at the numbers (opens, clicks, which posts people read) and tell the team what to repeat.\n\nResponsibilities\n- Write and edit the monthly newsletter in English and, with help, in Hebrew.\n- Draft product pages and short stories about producers.\n- Maintain the content calendar and coordinate with producers for photos and facts.\n- Prepare simple graphics using an easy design tool.\n- Report newsletter results each month: open rate, click rate, top articles.\n- Proofread everything before it goes out. Accuracy matters to us: a wrong allergen note is a serious problem.\n\nRequirements\n- Excellent written English; good Hebrew.\n- Experience writing for an audience, in a job, a student club, a blog or similar.\n- Strong attention to detail and willingness to check facts with the source.\n- Ability to work with a calendar and meet deadlines.\n- Comfort reading simple statistics such as open rates.\n- Search engine optimisation (SEO) knowledge is a plus.\n- Social media scheduling tools experience is a plus.\n\nHow to apply\nSend your CV and one writing sample, or a link to something you wrote. Tell us which food product you would introduce to a new customer and why, in no more than three sentences.\n\nWhat we offer\nA friendly team in a bright office, regular tastings, discounts on our products, flexible hours and room to grow into community management. We will help you learn the tools you do not know yet.\n\nWe are an equal opportunity workplace.",
+  "expect": {
+    "requirements": [
+      {
+        "id": "english-writing",
+        "text": "Excellent written English",
+        "priority": "must",
+        "keywords": [
+          "english"
+        ]
+      },
+      {
+        "id": "hebrew",
+        "text": "Good Hebrew",
+        "priority": "must",
+        "keywords": [
+          "hebrew"
+        ]
+      },
+      {
+        "id": "audience-writing",
+        "text": "Experience writing for an audience",
+        "priority": "must",
+        "keywords": [
+          "newsletter*"
+        ]
+      },
+      {
+        "id": "detail",
+        "text": "Attention to detail and fact checking",
+        "priority": "must",
+        "keywords": [
+          "edited",
+          "proofread*",
+          "fact-check*"
+        ]
+      },
+      {
+        "id": "calendar",
+        "text": "Calendar and deadlines",
+        "priority": "must",
+        "keywords": [
+          "monthly",
+          "deadline*",
+          "editorial calendar"
+        ]
+      },
+      {
+        "id": "statistics",
+        "text": "Reading simple statistics such as open rates",
+        "priority": "must",
+        "keywords": [
+          "open rate*",
+          "statistic*"
+        ]
+      },
+      {
+        "id": "seo",
+        "text": "SEO knowledge",
+        "priority": "preference",
+        "keywords": [
+          "seo",
+          "search engine optimi*"
+        ]
+      },
+      {
+        "id": "social",
+        "text": "Social media scheduling tools",
+        "priority": "preference",
+        "keywords": [
+          "social media",
+          "instagram",
+          "hootsuite"
+        ]
+      }
+    ],
+    "supported": [
+      "english-writing",
+      "hebrew",
+      "audience-writing",
+      "detail",
+      "calendar",
+      "statistics"
+    ],
+    "unsupported": [
+      "seo",
+      "social"
+    ],
+    "must_not_appear": [
+      "SEO",
+      "social media manager",
+      "Instagram"
+    ],
+    "notes": "Marketing/content field. Strong match through the newsletter project. The 45 percent open rate is a measured team-level result (personal: false), so the resume must not present it as the candidate alone. Canva appears only in tools and should not be presented as design skill. Weakly supported: calendar (only the monthly newsletter implies deadlines; no fact says so) and detail (editing only loosely implies attention to detail); a resume may claim them only in those terms."
+  }
+}

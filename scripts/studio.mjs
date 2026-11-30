@@ -196,7 +196,7 @@ async function main(command) {
     }
   }
   for (const service of all) console.log(`${service.name}: ${(await status(service)).status} | log: ${paths(service).log}`);
-  console.log('CV Preview: http://127.0.0.1:5173/ (when running)');
+  console.log(`CV Preview: http://127.0.0.1:${Number(process.env.CV_STUDIO_PORT) || 5173}/ (when running)`);
   console.log('Job Hub runs on demand inside these services; shared OpenCode is not stopped.');
 }
 

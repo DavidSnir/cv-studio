@@ -2,8 +2,10 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { OpenCode } from '@opencode/client';
 import { Service } from '@opencode/client/service';
+import { resolveStudioPath } from '../../packages/core/apps/index.js';
 import { createApplicationService } from '../../cv-preview/server/job-application.js';
 import { createAgentService } from './agent.js';
+import { createPipelineAgent, createPipelineRun } from './drafter.js';
 import { createApplyService } from './apply.js';
 import { createBot } from './bot.js';
 import { ConfigError, loadConfig } from './config.js';
@@ -43,7 +45,7 @@ async function connectAgent(config) {
   try {
     const endpoint = await Service.ensure();
     const client = OpenCode.make({ baseUrl: endpoint.url, headers: Service.headers(endpoint) });
-    const service = createAgentService({
+    const turns = createAgentService({
       client,
       agentDir: config.agentDir,
       model: config.opencode.model,
@@ -51,6 +53,14 @@ async function connectAgent(config) {
       timeoutMs: config.opencode.timeoutMs,
       pollMs: config.opencode.pollMs,
       statusMs: config.opencode.statusMs,
+      logger: console,
+    });
+    // Drafts and revisions run through the generation pipeline; chat follow-ups stay with the agent.
+    const service = createPipelineAgent({
+      agent: turns,
+      agentDir: config.agentDir,
+      run: createPipelineRun({ client, model: config.opencode.model }),
+      timeoutMs: config.opencode.timeoutMs,
       logger: console,
     });
     return { service, client, endpoint };
@@ -99,14 +109,15 @@ async function main() {
     throw error;
   }
   await mkdir(config.localDir, { recursive: true, mode: 0o700 });
-  const store = openStore(config.dbPath);
+  const studioPath = resolveStudioPath();
+  const store = openStore(config.dbPath, { studioPath });
   const recovery = store.recover();
   if (recovery.digests || recovery.turns || recovery.applications) {
     log(`Restart recovery: ${recovery.digests} digest run(s), ${recovery.turns} agent turn(s), ${recovery.applications} application record(s).`);
   }
 
   const jobHub = createJobHub({ directory: config.jobHubDir });
-  const applicationService = createApplicationService(join(config.cvPreviewDir, '.local'));
+  const applicationService = createApplicationService(join(config.cvPreviewDir, '.local'), { studioPath });
   const apply = createApplyService({
     applicationService,
     readProfile: () => loadProfile(config.profilePath),

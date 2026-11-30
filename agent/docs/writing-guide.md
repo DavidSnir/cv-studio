@@ -53,7 +53,7 @@ A shorter truthful statement is better than forcing every component into each bu
 - Prefer compact sections and a small set of strong bullets. Aim for one page by removing lower-value material and repetition, not by inventing compressed history or omitting important context.
 - Keep tables, columns, images, charts, decorative icons, internal evidence IDs, placeholders, editorial notes, and gap explanations out of the resume.
 
-Markdown has no guaranteed font, page size, or pagination, and this workflow does not run an ATS parser. User-requested PDF conversion is a separate step under the [optional PDF artifact contract](artifact-contract.md#optional-pdf-exports), not proof of parsing quality or one-page output. Follow an employer's stated submission requirements; a Markdown draft is not necessarily an accepted upload format.
+Markdown has no guaranteed font, page size, or pagination, and this workflow does not run an ATS parser. The `cv-fit` check (see the run skill) measures page length with CV Preview's renderer; it is a layout measurement, not an ATS test. User-requested PDF conversion is a separate step under the [optional PDF artifact contract](artifact-contract.md#optional-pdf-exports), not proof of parsing quality or one-page output. Follow an employer's stated submission requirements; a Markdown draft is not necessarily an accepted upload format.
 
 ## Minimize disclosure
 

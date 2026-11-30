@@ -2,7 +2,7 @@
 
 Career memory is the user's factual record, not stored resume wording or a fixed professional profile. It lives in `memory.sqlite3` in the private data folder (`data/` at the repository root, or the folder named by `CV_STUDIO_DATA`). That folder is personal data: it is git-ignored, absent from a fresh clone, and included in `make backup`.
 
-Memory is reached only through `@cv-studio/core/memory`: the `cv_memory` MCP tools in OpenCode, the CV Preview editor, and the `cvs` CLI. Nothing edits the database file directly. Exact record shapes, operations, and error codes are in `../../packages/core/memory/CONTRACT.md`; this document gives the meaning and the rules for using them. The YAML files under `inventory/` (relative to `agent/`) are a read-only archive of the data imported on 2026-11-25. They are not updated and are not a source of facts.
+Memory is reached only through `@cv-studio/core/memory`: the `cv_studio` MCP tools in OpenCode, the CV Preview editor, and the `cvs` CLI. Nothing edits the database file directly. Exact record shapes, operations, and error codes are in `../../packages/core/memory/CONTRACT.md`; this document gives the meaning and the rules for using them. The YAML files under `inventory/` (relative to `agent/`) are a read-only archive of the data imported on 2026-11-25. They are not updated and are not a source of facts.
 
 ## Records
 

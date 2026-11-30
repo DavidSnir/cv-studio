@@ -4,7 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./memory": "./memory/index.js"
+    "./memory": "./memory/index.js",
+    "./engine": "./engine/index.js",
+    "./generate": "./generate/index.js",
+    "./apps": "./apps/index.js"
   },
   "engines": {
     "node": ">=22.14.0"

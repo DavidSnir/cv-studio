@@ -26,6 +26,14 @@ function post(payload, headers = {}, route = '/search') {
   return request(route, { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(payload) });
 }
 
+async function finishedSearch() {
+  for (;;) {
+    const { run: current } = await (await request('/run')).json();
+    if (current.state !== 'running') return current;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
 test('status and saved reads never invoke paid search, cache, or grant CORS', async () => {
   const status = await request('/status');
   assert.equal(status.status, 200);
@@ -72,24 +80,40 @@ test('paid searches require explicit boolean approval, exact origin, and bounded
   assert.equal((await post({ search_approved: true }, { 'Content-Type': 'text/plain' })).status, 415);
   assert.equal((await post({ search_approved: true, keywords: 'x'.repeat(8000) })).status, 413);
   const data = await (await post({ keywords: 'DevOps', country: 'il', pages: 1, max_requests: 6, search_approved: true })).json();
-  assert.equal(data.operation, 'search');
-  assert.equal(data.payload.max_requests, 6);
+  assert.equal(data.run.state, 'running');
+  const ended = await finishedSearch();
+  assert.equal(ended.data.operation, 'search');
+  assert.equal(ended.data.payload.max_requests, 6);
 });
 
 test('an overlapping search is rejected, not retried or charged in parallel', async () => {
   const previous = run;
   let finish;
-  let begin;
-  const started = new Promise((resolve) => { begin = resolve; });
-  run = async () => { begin(); return new Promise((resolve) => { finish = resolve; }); };
+  run = async (operation) => (operation === 'progress'
+    ? { results: 4, jobs: 2 }
+    : new Promise((resolve) => { finish = resolve; }));
   try {
-    const first = post({ keywords: 'DevOps', search_approved: true });
-    await started;
-    const duplicate = await post({ keywords: 'DevOps', search_approved: true });
-    assert.equal(duplicate.status, 409);
+    const first = await post({ keywords: 'DevOps', search_approved: true });
+    assert.equal(first.status, 202);
+    assert.equal((await post({ keywords: 'DevOps', search_approved: true })).status, 409);
     assert.equal((await post({ identity: 'a'.repeat(64), removal_approved: true }, {}, '/remove')).status, 409);
+    const during = (await (await request('/run')).json()).run;
+    assert.deepEqual([during.state, during.progress], ['running', { results: 4, jobs: 2 }]);
     finish({ jobs: [], summary: { status: 'partial' } });
-    assert.equal((await first).status, 200);
+    assert.equal((await finishedSearch()).state, 'done');
+  } finally { run = previous; }
+});
+
+test('a failed search reports a safe message and frees the next one', async () => {
+  const previous = run;
+  run = async () => { throw new Error('secret-key-never-return'); };
+  try {
+    assert.equal((await post({ keywords: 'DevOps', search_approved: true })).status, 202);
+    const ended = await finishedSearch();
+    assert.equal(ended.state, 'failed');
+    assert.equal(JSON.stringify(ended).includes('secret-key'), false);
+    assert.equal((await post({ keywords: 'DevOps', search_approved: true })).status, 202);
+    await finishedSearch();
   } finally { run = previous; }
 });
 
@@ -107,6 +131,16 @@ test('removal requires confirmation, a saved identity, exact origin, and no arbi
   const response = await post({ identity, removal_approved: true }, {}, '/remove');
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { operation: 'remove', payload: { identity, removal_approved: true } });
+});
+
+test('rename forwards only an identity and title through the fixed route', async () => {
+  const identity = 'a'.repeat(64);
+  assert.equal((await request('/rename')).status, 404);
+  assert.equal((await post({ identity, title: 'New', database: '/private' }, {}, '/rename')).status, 400);
+  assert.equal((await post({ identity, title: 'New' }, { Origin: 'https://untrusted.example' }, '/rename')).status, 403);
+  const response = await post({ identity, title: 'New', company: 'Acme' }, {}, '/rename');
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { operation: 'rename', payload: { identity, title: 'New', company: 'Acme' } });
 });
 
 test('removal blocks overlapping removals and paid searches until it completes', async () => {
@@ -146,9 +180,28 @@ test('disconnecting a running request signals the owned worker rather than orpha
   });
   const controller = new AbortController();
   try {
-    const pending = request('/search', { method: 'POST', signal: controller.signal,
-      headers: { Origin: origin, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ keywords: 'DevOps', search_approved: true }) }).catch(() => null);
+    const pending = request('/status', { signal: controller.signal }).catch(() => null);
     await started; controller.abort(); await pending; await stopped;
   } finally { run = previous; }
+});
+
+test('a search outlives its request and is stopped when the server closes', async () => {
+  let signal;
+  const library = createJobSearchLibrary('unused', { run: async (_operation, _payload, options) => {
+    signal = options.signal;
+    return new Promise(() => {});
+  } });
+  const own = createServer((request, response) => library(request, response, () => response.end()));
+  own.listen(0, '127.0.0.1'); await once(own, 'listening');
+  const base = `http://127.0.0.1:${own.address().port}`;
+  try {
+    const response = await fetch(`${base}/__cv-preview/jobs/search`, { method: 'POST',
+      headers: { 'X-CV-Studio': 'job-search', Origin: base, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ keywords: 'DevOps', search_approved: true }) });
+    assert.equal(response.status, 202);
+    await response.json();
+    assert.equal(signal.aborted, false);
+    library.close();
+    assert.equal(signal.aborted, true);
+  } finally { own.closeAllConnections(); own.close(); }
 });
