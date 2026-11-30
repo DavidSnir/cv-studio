@@ -103,7 +103,12 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            cv-preview/package-lock.json
       - run: npm ci
+      # cv_fit renders with CV Preview's exporter, which needs its packages (Vite, Playwright).
+      - run: npm ci
+        working-directory: cv-preview
       - run: npm run lint
       - run: npm test
