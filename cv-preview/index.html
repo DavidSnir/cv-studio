@@ -67,34 +67,46 @@
         </section>
       </main>
       <section id="inventory-browser" class="inventory-browser" role="tabpanel" aria-labelledby="open-inventory" hidden>
-        <div class="browser-heading"><div><span class="eyebrow">YOUR CONNECTED INVENTORY</span><h2 id="inventory-heading">Every fact has a place.</h2></div><span id="inventory-badge" class="live-badge">Read-only · force-directed graph</span></div>
+        <h2 id="inventory-heading" class="sr-only">Inventory graph</h2>
         <div class="inventory-toolbar">
           <label class="inventory-search">Find an entry <input id="inventory-search" type="search" placeholder="Name, ID, or category" /></label>
           <label><input id="inventory-private" type="checkbox" /> Show private entries</label>
+          <p id="inventory-status" role="status"></p>
+          <span id="inventory-badge" class="live-badge">Read-only · force-directed graph</span>
           <button id="inventory-refresh" class="button button-secondary" type="button">Reload inventory</button>
-          <div class="inventory-zoom"><button id="inventory-zoom-out" class="button button-secondary" type="button" aria-label="Zoom out">−</button><button id="inventory-fit" class="button button-secondary" type="button">Fit graph</button><button id="inventory-zoom-in" class="button button-secondary" type="button" aria-label="Zoom in">+</button></div>
+          <button id="inventory-panel-toggle" class="button button-secondary" type="button" aria-expanded="true" aria-controls="inventory-side">Side panel</button>
         </div>
-        <p id="inventory-status" role="status"></p>
         <div class="inventory-layout">
-          <div class="inventory-canvas"><svg id="inventory-graph" role="group" aria-label="Inventory entries and ID connections"></svg></div>
-          <aside id="inventory-details" class="inventory-details" aria-label="Selected inventory entry"></aside>
-        </div>
-        <section id="memory-editor" class="memory-editor" aria-labelledby="memory-editor-heading" hidden>
-          <h3 id="memory-editor-heading" tabindex="-1">Memory editor</h3>
-          <p id="memory-editor-note" class="memory-note"></p>
-          <p id="memory-message" role="status"></p>
-          <div id="memory-editor-controls">
-            <div class="memory-toolbar"><button id="memory-add-entry" class="button button-secondary" type="button">Add entry</button><button id="memory-add-link" class="button button-secondary" type="button">Add link</button><button id="memory-add-preference" class="button button-secondary" type="button">Add preference</button></div>
-            <h4 id="memory-prefs-heading">Preferences</h4>
-            <ul id="memory-preferences" class="memory-list" aria-labelledby="memory-prefs-heading"></ul>
-            <form id="memory-form" class="memory-form" aria-labelledby="memory-form-title" novalidate hidden></form>
+          <div class="inventory-stage">
+            <div class="inventory-canvas">
+              <svg id="inventory-graph" role="group" aria-label="Inventory entries and ID connections"></svg>
+              <div class="inventory-zoom"><button id="inventory-zoom-out" class="button button-secondary" type="button" aria-label="Zoom out">−</button><button id="inventory-fit" class="button button-secondary" type="button">Fit graph</button><button id="inventory-zoom-in" class="button button-secondary" type="button" aria-label="Zoom in">+</button></div>
+            </div>
+            <div class="inventory-key">
+              <div id="inventory-categories" class="inventory-categories" aria-label="Category colors"></div>
+              <div id="inventory-link-legend" class="inventory-legend" role="group" aria-label="Link types"></div>
+            </div>
           </div>
-        </section>
-        <div id="inventory-categories" class="inventory-categories" aria-label="Category colors"></div>
-        <div id="inventory-link-legend" class="inventory-legend" role="group" aria-label="Link types"></div>
-        <div class="inventory-legend"><span>Drag dots to move them; drag the background to pan. Scroll or use + / − to zoom. Links do not verify claims.</span></div>
-        <details id="inventory-issues" class="inventory-issues" hidden><summary>Inventory issues</summary><ul></ul></details>
-        <div class="browser-footer"><span id="inventory-footer">Read-only · agent/inventory · profile contacts excluded · nothing is saved or uploaded.</span></div>
+          <div id="inventory-side" class="inventory-side">
+            <aside id="inventory-details" class="inventory-details" aria-label="Selected inventory entry"></aside>
+            <section id="memory-editor" class="memory-editor" aria-labelledby="memory-editor-heading" hidden>
+              <h3 id="memory-editor-heading" tabindex="-1">Memory editor</h3>
+              <p id="memory-editor-note" class="memory-note"></p>
+              <p id="memory-message" role="status"></p>
+              <div id="memory-editor-controls">
+                <div class="memory-toolbar"><button id="memory-add-entry" class="button button-secondary" type="button">Add entry</button><button id="memory-add-link" class="button button-secondary" type="button">Add link</button><button id="memory-add-preference" class="button button-secondary" type="button">Add preference</button></div>
+                <form id="memory-form" class="memory-form" aria-labelledby="memory-form-title" novalidate hidden></form>
+                <h4 id="memory-prefs-heading">Preferences</h4>
+                <ul id="memory-preferences" class="memory-list" aria-labelledby="memory-prefs-heading"></ul>
+              </div>
+            </section>
+            <details id="inventory-issues" class="inventory-issues" hidden><summary>Inventory issues</summary><ul></ul></details>
+            <div class="inventory-about">
+              <p>Drag dots to move them; drag the background to pan. Scroll or use + / − to zoom. Links do not verify claims.</p>
+              <p id="inventory-footer">Read-only · agent/inventory · profile contacts excluded · nothing is saved or uploaded.</p>
+            </div>
+          </div>
+        </div>
       </section>
       <section id="job-search" class="job-search" role="tabpanel" aria-labelledby="job-search-tab" hidden>
         <div class="js-heading"><div><span class="eyebrow">A CLEARER NEXT STEP</span><h1>Find your next role.</h1><p>Search public Comeet postings through Serper. Read and save the results here.</p></div><span id="job-backend" class="js-badge">Not connected</span></div>
@@ -164,6 +176,7 @@
               <tr>
                 <th scope="col">Company</th>
                 <th scope="col">Role</th>
+              <th scope="col">Resume</th>
                 <th scope="col">Status</th>
                 <th scope="col">Log update</th>
                 <th scope="col"><span class="rt-sr-only">Date</span></th>
@@ -187,7 +200,7 @@
     </dialog>
     <dialog id="resume-browser" class="resume-browser" aria-labelledby="resume-browser-heading">
       <div class="browser-heading"><div><span class="eyebrow">PROJECT DOCUMENTS</span><h2 id="resume-browser-heading">Open Markdown</h2></div><button id="close-browser" class="text-button" type="button" aria-label="Close file browser">Close ×</button></div>
-      <div class="browser-path"><button id="browser-up" class="text-button" type="button" disabled>↑ Up</button><span id="browser-path">agent/resumes</span></div>
+      <div class="browser-path"><button id="browser-up" class="text-button" type="button" disabled>↑ Up</button><span id="browser-path">agent/resumes</span><button id="browser-view" class="text-button" type="button" hidden>Browse folders</button></div>
       <p id="browser-message" role="status">Choose a Markdown document.</p>
       <ul id="browser-entries" class="browser-entries" aria-label="Resume files and folders"></ul>
       <div class="browser-footer"><span>Files change only when you click Save.</span><button id="browse-other-files" class="button button-secondary" type="button">Browse other files</button></div>

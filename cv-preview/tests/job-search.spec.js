@@ -52,6 +52,8 @@ test('opens lazily with saved jobs, preserves the editor, and never starts a pai
   expect(hub.calls).toEqual([]);
   await openJobs(page);
   await expect(page.locator('#job-backend')).toContainText('key configured');
+  const saved = hub.calls.find((call) => call.path === '/saved');
+  expect(new URL(saved.url).searchParams.get('source')).toBe('comeet');
   expect(hub.calls.some((call) => call.method === 'POST')).toBe(false);
   await page.getByRole('tab', { name: 'CV editor', exact: true }).click();
   await expect(page.getByLabel('Resume Markdown', { exact: true })).toHaveText('# Unsaved Fictional Candidate');

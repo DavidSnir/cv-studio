@@ -1,4 +1,5 @@
 import { jobsApi } from './jobs-api.js';
+import { loadApplications, versionButtons } from './resume-index.js';
 
 const todayStr = () => new Date().toLocaleDateString('en-CA');
 const fmtDay = (v) => {
@@ -18,38 +19,26 @@ export function initResumeTracker() {
     statusEl.textContent = 'Loading…';
     tbody.replaceChildren();
     try {
-      const [savedData, trackerData] = await Promise.all([
-        jobsApi('/saved?source=resume'),
-        jobsApi('/tracker'),
-      ]);
-      const trackerMap = new Map(trackerData.items.map((item) => [item.identity, item]));
-      const jobs = savedData.jobs;
-      jobs.sort((a, b) => {
-        const ta = trackerMap.get(a.identity);
-        const tb = trackerMap.get(b.identity);
-        if (ta && !tb) return -1;
-        if (!ta && tb) return 1;
-        if (ta && tb) return ta.status_date > tb.status_date ? -1 : ta.status_date < tb.status_date ? 1 : 0;
-        return (a.company || '').localeCompare(b.company || '');
-      });
+      const jobs = await loadApplications();
       statusEl.textContent = `${jobs.length} ${jobs.length === 1 ? 'resume' : 'resumes'}`;
       if (!jobs.length) {
         const tr = document.createElement('tr');
         const td = document.createElement('td');
-        td.colSpan = 7;
+        td.colSpan = 8;
         td.className = 'rt-empty';
-        td.textContent = 'No resume jobs found. Run import_resumes.py from job-hub/ to sync.';
+        td.textContent = 'No resumes yet. Folders in agent/resumes appear here.';
         tr.append(td);
         tbody.append(tr);
         return;
       }
-      for (const job of jobs) tbody.append(buildRow(job, trackerMap.get(job.identity)));
+      for (const application of jobs) tbody.append(buildRow(application));
     } catch (err) {
       statusEl.textContent = err.message;
     }
   }
 
-  function buildRow(job, tracked) {
+  function buildRow(application) {
+    const { job, tracked } = application;
     const tr = document.createElement('tr');
     tr.dataset.identity = job.identity;
 
@@ -130,6 +119,12 @@ export function initResumeTracker() {
         }
       });
     });
+
+    const tdVersions = document.createElement('td');
+    tdVersions.className = 'rt-versions-cell';
+    const buttons = versionButtons(application, (path) =>
+      window.dispatchEvent(new CustomEvent('studio:open-resume', { detail: { path } })));
+    tdVersions.append(...(buttons.length ? buttons : ['—']));
 
     const tdStatus = document.createElement('td');
     tdStatus.className = 'rt-status-cell';
@@ -233,7 +228,7 @@ export function initResumeTracker() {
       }
     });
 
-    tr.append(tdCompany, tdRole, tdStatus, tdSel, tdDate, tdNote, tdSave);
+    tr.append(tdCompany, tdRole, tdVersions, tdStatus, tdSel, tdDate, tdNote, tdSave);
     return tr;
   }
 

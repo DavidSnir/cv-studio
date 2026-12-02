@@ -25,7 +25,7 @@ def settings_for(database, **changes):
 
 def test_status_and_empty_saved_jobs_need_no_key_network_or_new_database(tmp_path, monkeypatch):
     settings = Settings(database=tmp_path / "uncreated.sqlite3")
-    monkeypatch.setattr("job_hub.preview.PublicFetcher", lambda *_: pytest.fail("No source access"))
+    monkeypatch.setattr("job_hub.web.PublicFetcher", lambda *_: pytest.fail("No source access"))
     assert dispatch("status", {}, settings) == {
         "has_api_key": False,
         "source": "comeet",
@@ -69,7 +69,7 @@ def test_missing_key_prevents_search_but_not_saved_reads(database):
 
 
 def test_remove_saved_job_is_offline_and_keeps_other_jobs_and_raw_history(database, monkeypatch):
-    monkeypatch.setattr("job_hub.preview.httpx.Client", lambda **_: pytest.fail("No network"))
+    monkeypatch.setattr("httpx.Client", lambda **_: pytest.fail("No network"))
     run_id = database.begin_run("Synthetic")
     result_id = database.raw_result(
         run_id, SearchResult("Synthetic", URL, None, "Synthetic query", 1, 1), "job"
@@ -161,14 +161,14 @@ def test_ui_search_runs_same_engine_and_saved_records_as_cli_without_real_reques
     )
     with httpx.Client(transport=httpx.MockTransport(search_response)) as http:
         client = SerperSearchClient("synthetic-secret", http, interval=0, sleep=lambda _: None)
-        monkeypatch.setattr("job_hub.preview.httpx.Client", lambda **_: nullcontext(object()))
-        monkeypatch.setattr("job_hub.preview.PublicFetcher", lambda *_, **__: source)
+        monkeypatch.setattr("httpx.Client", lambda **_: nullcontext(object()))
+        monkeypatch.setattr("job_hub.web.PublicFetcher", lambda *_, **__: source)
 
         def create_search(key, *_, **limits):
             assert key == "synthetic-secret" and limits["max_requests"] == 1
             return client
 
-        monkeypatch.setattr("job_hub.preview.SerperSearchClient", create_search)
+        monkeypatch.setattr("job_hub.search.serper.SerperSearchClient", create_search)
         settings = settings_for(database, api_key="synthetic-secret")
         found = dispatch(
             "search",

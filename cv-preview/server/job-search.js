@@ -161,12 +161,12 @@ export function createJobSearchLibrary(directory, { run = createJobSearchRunner(
           operation = 'detail'; payload.identity = route.slice('/detail/'.length);
         } else throw fail(404, 'route', 'That job-search operation is unavailable.');
       } else {
-        if (!['/search', '/remove', '/rename', '/track', '/untrack'].includes(route) || url.search) throw fail(404, 'route', 'That job-search operation is unavailable.');
+        if (!['/search', '/remove', '/rename', '/track', '/untrack', '/applications'].includes(route) || url.search) throw fail(404, 'route', 'That job-search operation is unavailable.');
         if (!/^application\/json(?:;|$)/i.test(request.headers['content-type'] || '')) throw fail(415, 'content_type', 'Send JSON from Job search.');
         if (Number(request.headers['content-length']) > 8000) throw fail(413, 'request_limit', 'Job-search options are too large.');
         payload = await readBody(request);
         operation = route.slice(1);
-        const allowed = new Set({ remove: ['identity', 'removal_approved'], rename: ['identity', 'title', 'company'], track: ['identity', 'status', 'event_date', 'note'],
+        const allowed = new Set({ applications: [], remove: ['identity', 'removal_approved'], rename: ['identity', 'title', 'company'], track: ['identity', 'status', 'event_date', 'note'],
           untrack: ['identity', 'event_id'] }[operation] || ['keywords', 'country', 'pages', 'max_requests', 'search_approved']);
         if (Object.keys(payload).some((key) => !allowed.has(key))) throw fail(400, 'option', 'Unsupported search option.');
         if (operation === 'remove') {

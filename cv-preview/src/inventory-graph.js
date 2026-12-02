@@ -32,6 +32,8 @@ export function initInventoryGraph() {
   const search = document.querySelector('#inventory-search');
   const showPrivate = document.querySelector('#inventory-private');
   const reload = document.querySelector('#inventory-refresh');
+  const panelToggle = document.querySelector('#inventory-panel-toggle');
+  const layout = panel.querySelector('.inventory-layout');
   let data = { nodes: [], edges: [], issues: [] };
   let shownNodes = [];
   let shownEdges = [];
@@ -119,6 +121,17 @@ export function initInventoryGraph() {
       fields.append(fact);
     }
     details.append(fields, element('p', 'Supporting sources are not opened or rendered. A link alone does not establish evidence.', 'inventory-caution'));
+  }
+
+  function showSidePanel(open) {
+    layout.classList.toggle('panel-closed', !open);
+    panelToggle.setAttribute('aria-expanded', String(open));
+  }
+
+  // A dot chosen by the user shows its details, even if the side panel was closed.
+  function choose(id) {
+    showSidePanel(true);
+    select(id);
   }
 
   function select(id) {
@@ -223,13 +236,13 @@ export function initInventoryGraph() {
       group.append(svgElement('circle', { r: point.radius, fill: categoryColor(node.category) }));
       group.append(svgElement('text', { x: '0', y: '29', 'text-anchor': 'middle', class: 'inventory-node-label' }, shorten(node.label, 24)));
       if (node.entry.visibility === 'private') group.append(svgElement('text', { x: '0', y: '42', 'text-anchor': 'middle', class: 'inventory-private-label' }, 'PRIVATE'));
-      group.addEventListener('click', () => { if (!suppressClick) select(node.id); });
+      group.addEventListener('click', () => { if (!suppressClick) choose(node.id); });
       group.addEventListener('pointerenter', () => { if (!pan) highlight(node.id); });
       group.addEventListener('pointerleave', () => highlight(selected));
       group.addEventListener('keydown', (event) => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
-          select(node.id);
+          choose(node.id);
         }
       });
       svg.append(group);
@@ -321,6 +334,7 @@ export function initInventoryGraph() {
     }
   });
   reload.addEventListener('click', () => load());
+  panelToggle.addEventListener('click', () => showSidePanel(layout.classList.contains('panel-closed')));
   window.addEventListener('inventory:reload', ({ detail }) => { if (detail?.select) selected = detail.select; load({ keep: true }); });
   search.addEventListener('input', () => { if (loaded) draw(); });
   showPrivate.addEventListener('change', () => { if (loaded) draw(); });

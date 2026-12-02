@@ -11,6 +11,7 @@ class Settings:
     api_key: str = field(default="", repr=False)
     database: Path = Path("data/jobs.sqlite3")
     studio: Path | None = None
+    resumes: Path = Path("../agent/resumes")
     country: str = "il"
     language: str = "en"
     search_interval: float = 1
@@ -42,6 +43,7 @@ class Settings:
                 studio=Path(os.environ["JOBHUB_STUDIO"])
                 if os.environ.get("JOBHUB_STUDIO")
                 else None,
+                resumes=Path(os.getenv("JOBHUB_RESUMES", "../agent/resumes")),
                 country=os.getenv("SERPER_COUNTRY", "il"),
                 language=os.getenv("SERPER_LANGUAGE", "en"),
                 search_interval=search_interval,

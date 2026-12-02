@@ -1,0 +1,5 @@
+{
+  "permissions": {
+    "ask": ["mcp__cv_studio__memory_commit"]
+  }
+}

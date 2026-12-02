@@ -131,3 +131,9 @@ button, a, select, summary, textarea, [tabindex] { outline-offset: 4px; }
   .resume { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; zoom: 1 !important; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .resume.is-empty::before { content: none; }
 }
+.rt-version { margin: 2px 4px 2px 0; padding: 4px 9px; border: 1px solid #cdd5c9; border-radius: 5px; background: #fff; color: #253c3b; font-size: 11px; cursor: pointer; }
+.rt-version:hover { background: #e9eee5; }
+.browser-application { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 9px 12px; font-size: 13px; overflow-wrap: anywhere; }
+.browser-application small { display: block; color: #6e7e6c; font-size: 10px; }
+.browser-application > span:last-child { flex-shrink: 0; max-width: 50%; text-align: end; }
+#browser-view { margin-inline-start: auto; }

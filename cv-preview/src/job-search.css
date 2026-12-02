@@ -130,6 +130,6 @@ body[data-workspace="tracker"] .app-footer { display: none; }
   .rt-select-cell { grid-column: 2; }
   .rt-date-cell { grid-column: 1; }
   .rt-note-cell { grid-column: 2; }
-  .rt-save-cell { grid-column: 1 / -1; }
+  .rt-save-cell, .rt-versions-cell { grid-column: 1 / -1; }
   .rt-select-cell select, .rt-date-cell input, .rt-note-cell input { width: 100%; }
 }

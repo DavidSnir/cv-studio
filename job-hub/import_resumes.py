@@ -1,15 +1,14 @@
 """Import agent/resumes/* into the Job Hub database as trackable opportunities.
 
-Run from the job-hub/ directory:
+Run from any directory with Job Hub's environment, for example from job-hub/:
     .venv\\Scripts\\python import_resumes.py    (Windows)
     .venv/bin/python import_resumes.py         (macOS/Linux)
 
-The database path defaults to data/jobs.sqlite3 (JOBHUB_DATABASE overrides it).
+The database path defaults to job-hub/data/jobs.sqlite3. The JOBHUB_DATABASE environment
+variable overrides it (a relative value also starts at job-hub/); .env is not read.
 Resume folders already imported are updated silently; no duplicates are created.
 """
 
-import json
-import re
 import sys
 from pathlib import Path
 
@@ -17,70 +16,12 @@ sys.path.insert(0, str(Path(__file__).parent / "src"))
 
 from job_hub.config import Settings
 from job_hub.database import Database, job_identity
-from job_hub.models import Job
+from job_hub.resumes import folder_job, folders, parse_gaps  # noqa: F401
 
 
-def version_dirs(folder: Path) -> list[Path]:
-    """Return version directories newest-first."""
-    return sorted(
-        (d for d in folder.iterdir() if d.is_dir() and re.fullmatch(r"v\d+", d.name)),
-        key=lambda d: int(d.name[1:]),
-        reverse=True,
-    )
-
-
-def parse_gaps(gaps_path: Path) -> tuple[str | None, str | None]:
-    try:
-        text = gaps_path.read_text(encoding="utf-8")
-    except OSError:
-        return None, None
-
-    # Pipeline output has front matter with JSON-quoted values; older reports are free-form.
-    front = re.match(r"---\n(.*?)\n---\n", text, re.DOTALL)
-    if front:
-        values = {}
-        for line in front.group(1).splitlines():
-            key, _, raw = line.partition(": ")
-            if key in ("company", "role"):
-                try:
-                    values[key] = json.loads(raw)
-                except ValueError:
-                    pass
-        return values.get("company"), values.get("role")
-
-    # Combined "Company / role: X — Y[,;...]" format
-    m = re.search(
-        r"\*\*Company\s*/\s*role:\*\*\s*([^—–\n]+?)\s*[—–]\s*([^;,\n]+?)(?:[;,]|\s*$)",
-        text, re.MULTILINE,
-    )
-    if m:
-        return m.group(1).strip(), m.group(2).strip().rstrip(".")
-
-    company = role = None
-
-    # "Company:" or "Company label:"
-    m = re.search(r"\*\*Company(?:\s+label)?:\*\*\s*([^;,\n]+?)(?:[;,]|\s*$)", text, re.MULTILINE)
-    if m:
-        raw = m.group(1).strip()
-        if len(raw) <= 60 and not re.match(r"not |unknown", raw, re.IGNORECASE):
-            company = raw
-
-    # "Role:" — stop at semicolons too
-    m = re.search(r"\*\*Role:\*\*\s*([^;,\n]+?)(?:[;,]|\s*$)", text, re.MULTILINE)
-    if m:
-        role = m.group(1).strip().rstrip(".")
-
-    # Ex-Co style: "Target/version: Junior DevOps Engineer, Israeli applications; v1…"
-    if not role:
-        m = re.search(r"\*\*Target/version:\*\*\s*([^;,\n]+?)(?:[;,]|\s*$)", text, re.MULTILINE)
-        if m:
-            role = m.group(1).strip().rstrip(".")
-
-    return company, role
-
-
-def slug_to_title(slug: str) -> str:
-    return " ".join(word.capitalize() for word in slug.split("-"))
+def database_path() -> Path:
+    """The database CV Preview reads: relative paths start at job-hub/, not the caller's folder."""
+    return Path(__file__).resolve().parent / Settings.from_env().database
 
 
 def main():
@@ -88,27 +29,12 @@ def main():
     if not resumes_root.exists():
         sys.exit(f"Resumes directory not found: {resumes_root}")
 
-    settings = Settings()
-    db = Database(settings.database)
+    db = Database(database_path())
     added = updated = 0
 
-    for folder in sorted(resumes_root.iterdir()):
-        if not folder.is_dir():
-            continue
-        company, role = None, None
-        for version_dir in version_dirs(folder):
-            company, role = parse_gaps(version_dir / "gaps.md")
-            if company or role:
-                break
-        if not role:
-            role = slug_to_title(folder.name)
-        job = Job(
-            source="resume",
-            title=role,
-            company=company,
-            job_url=f"resume://agent/resumes/{folder.name}",
-            status="active",
-        )
+    for folder in folders(resumes_root):
+        job = folder_job(folder)
+        company, role = job.company, job.title
         # Keep a title and company the user edited in CV Preview; re-import must not overwrite it.
         existing = db.connection.execute(
             "SELECT title,company FROM jobs WHERE identity=?", (job_identity(job),)

@@ -7,15 +7,10 @@ import sys
 from contextlib import closing
 from datetime import date
 
-import httpx
-
-from job_hub.adapters.comeet import ComeetAdapter
 from job_hub.config import Settings
 from job_hub.database import TRACK_STATUSES, Database
-from job_hub.discovery import Discovery
 from job_hub.models import DiscoveryError
-from job_hub.search.serper import SerperSearchClient
-from job_hub.web import PublicFetcher
+from job_hub.resumes import add_missing, folders
 
 
 class PreviewError(Exception):
@@ -32,6 +27,7 @@ def validate(operation, payload):
     allowed = {
         "status": set(),
         "progress": set(),
+        "applications": set(),
         "saved": {"query", "company", "location", "seniority", "sort", "page", "source"},
         "detail": {"identity"},
         "remove": {"identity", "removal_approved"},
@@ -138,6 +134,19 @@ def listing(job):
     }
 
 
+def applications(settings):
+    """Everything My resumes and the resume picker show, after adding rows for new folders."""
+    if not folders(settings.resumes) and not settings.database.exists():
+        return {"jobs": [], "items": []}
+    with closing(Database(settings.database, studio=settings.studio)) as database:
+        try:
+            add_missing(database, settings.resumes)
+        except (OSError, sqlite3.Error):
+            pass  # The saved rows are still worth showing.
+        jobs = database.jobs(source="resume", include_content=False)
+        return {"jobs": jobs, "items": database.tracker()}
+
+
 def dispatch(operation, payload, settings):
     validate(operation, payload)
     if operation == "status":
@@ -147,6 +156,8 @@ def dispatch(operation, payload, settings):
             return {"results": 0, "jobs": 0}
         with closing(Database(settings.database)) as database:
             return database.progress()
+    if operation == "applications":
+        return applications(settings)
     if operation == "search" and not settings.api_key:
         raise PreviewError(
             503, "key_missing", "Set SERPER_API_KEY locally in job-hub/.env, then retry."
@@ -211,6 +222,14 @@ def dispatch(operation, payload, settings):
                     404, "job_not_found", "This job is no longer in the saved database."
                 )
             return rows[0]
+        # Only a search needs the web stack. Importing it costs every other request half a second.
+        import httpx
+
+        from job_hub.adapters.comeet import ComeetAdapter
+        from job_hub.discovery import Discovery
+        from job_hub.search.serper import SerperSearchClient
+        from job_hub.web import PublicFetcher
+
         adapter = ComeetAdapter(settings.query_templates)
         with (
             httpx.Client(trust_env=False) as source_http,

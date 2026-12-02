@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
   // Never use personal resumes as development fixtures.
+  await page.route('**/__cv-preview/jobs/**', (route) => route.fulfill({ status: 503, json: { error: 'No backend in this test' } }));
   await page.route('**/__cv-preview/resumes?*', (route) => route.fulfill({
     json: { kind: 'directory', path: '', entries: [] },
   }));
@@ -663,3 +664,36 @@ for (const conflict of [false, true]) {
     expect(putRequests[0]).toEqual({ path: 'resume.md', text: '# Project Edit', revision: `"${'a'.repeat(64)}"` });
   });
 }
+
+test('the picker and My resumes list applications and open a chosen version', async ({ page }) => {
+  const identity = 'c'.repeat(64);
+  await page.route('**/__cv-preview/jobs/**', (route) => {
+    const path = new URL(route.request().url()).pathname.split('/jobs')[1];
+    expect(path).toBe('/applications');
+    return route.fulfill({ json: {
+      items: [{ identity, status: 'applied', status_date: '2026-01-05' }],
+      jobs: [{ identity, title: 'Fictional Engineer', company: 'Sample Co', job_url: 'resume://agent/resumes/sample-co' }],
+    } });
+  });
+  await page.route('**/__cv-preview/resumes?*', (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.has('index')) {
+      return route.fulfill({ json: { kind: 'index', resumes: [{ slug: 'sample-co', versions: ['v2', 'v1'].map((name) => ({ name, path: `sample-co/${name}/resume.md` })) }] } });
+    }
+    if (!params.get('path')) return route.fulfill({ json: { kind: 'directory', path: '', entries: [] } });
+    return route.fulfill({ json: { kind: 'file', name: 'resume.md', text: `# From ${params.get('path').split('/')[1]}`, revision: 'a'.repeat(64) } });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open Markdown', exact: true }).click();
+  await expect(page.locator('.browser-application')).toContainText('Sample Co — Fictional Engineer');
+  await expect(page.locator('.browser-application')).toContainText('applied');
+  await page.getByRole('button', { name: 'Browse folders', exact: true }).click();
+  await expect(page.locator('#browser-path')).toHaveText('agent/resumes');
+  await page.locator('#browser-view').click();
+  await page.getByRole('button', { name: 'Open v1 for Sample Co', exact: true }).click();
+  await expect(page.locator('#resume h1')).toHaveText('From v1');
+  await page.getByRole('tab', { name: 'My resumes', exact: true }).click();
+  await page.locator('#rt-body').getByRole('button', { name: 'Open v2 for Sample Co' }).click();
+  await expect(page.locator('#editor-workspace')).toBeVisible();
+  await expect(page.locator('#resume h1')).toHaveText('From v2');
+});

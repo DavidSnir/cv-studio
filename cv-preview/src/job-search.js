@@ -245,7 +245,8 @@ export function initJobSearch() {
     const submit = filterForm.querySelector('button[type="submit"]');
     submit.disabled = true;
     select('#job-next').disabled = select('#job-previous').disabled = true;
-    const params = new URLSearchParams();
+    // Imported resume folders live on the My resumes page, not here.
+    const params = new URLSearchParams({ source: 'comeet' });
     for (const [key, value] of new FormData(filterForm)) if (value) params.set(key, String(value));
     params.set('page', String(page));
     try {
@@ -284,11 +285,12 @@ export function initJobSearch() {
     mode = 'tracker'; ++listVersion;
     filterForm.querySelector('button[type="submit"]').disabled = false;
     buttons(); if (!keepDetail) clearDetail();
-    const items = tracker.items.filter((item) => !trackerFilter || item.status === trackerFilter);
-    select('#job-results-title').textContent = `${tracker.items.length} tracked ${tracker.items.length === 1 ? 'job' : 'jobs'}`;
+    const tracked = tracker.items.filter((item) => !item.job_url?.startsWith('resume://'));
+    const items = tracked.filter((item) => !trackerFilter || item.status === trackerFilter);
+    select('#job-results-title').textContent = `${tracked.length} tracked ${tracked.length === 1 ? 'job' : 'jobs'}`;
     const chips = node('div', undefined, 'js-chips'); chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Filter tracker by status');
     for (const status of ['', ...tracker.statuses]) {
-      const count = status ? tracker.items.filter((item) => item.status === status).length : tracker.items.length;
+      const count = status ? tracked.filter((item) => item.status === status).length : tracked.length;
       const chip = node('button', `${status ? words(status) : 'All'} ${count}`); chip.type = 'button';
       chip.setAttribute('aria-pressed', String(trackerFilter === status));
       chip.addEventListener('click', () => { trackerFilter = status; showTracker(); });
@@ -303,7 +305,7 @@ export function initJobSearch() {
         node('small', `${item.events.length} ${item.events.length === 1 ? 'update' : 'updates'} · first logged ${day(item.events[0].event_date)}`));
       card.addEventListener('click', () => showTracked(item));
       return card;
-    }) : [empty(tracker.items.length ? 'No tracked jobs with this status.' : 'Nothing tracked yet. Open a job and add a status to start tracking.')]));
+    }) : [empty(tracked.length ? 'No tracked jobs with this status.' : 'Nothing tracked yet. Open a job and add a status to start tracking.')]));
   }
   function showLatest() {
     if (!latest) return;

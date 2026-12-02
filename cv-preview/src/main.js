@@ -9,6 +9,7 @@ import { initWorkspaceTabs } from './workspace-tabs.js';
 import { initJobSearch } from './job-search.js';
 import { initJobApplication } from './job-application.js';
 import { initResumeTracker } from './resume-tracker.js';
+import { loadApplications, versionButtons } from './resume-index.js';
 
 initInventoryGraph();
 initMemoryEditor();
@@ -39,6 +40,9 @@ const browserEntries = document.querySelector('#browser-entries');
 const browserMessage = document.querySelector('#browser-message');
 let currentFolder = '';
 let browseRequest = 0;
+const browserView = document.querySelector('#browser-view');
+const browserUp = document.querySelector('#browser-up');
+let hasApplications = false;
 
 function isDirty() {
   return editor.value !== savedText;
@@ -112,26 +116,76 @@ async function openDocument(file, source = null) {
   }
 }
 
+async function readProject(path) {
+  const response = await fetch(`/__cv-preview/resumes?path=${encodeURIComponent(path)}`, { cache: 'no-store' });
+  if (!response.headers.get('content-type')?.includes('application/json')) {
+    throw new Error('The project folder is available with npm run dev or npm run preview. You can still browse other files.');
+  }
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || 'This folder could not be opened.');
+  return result;
+}
+
+function openProjectFile(result, path) {
+  const file = new File([result.text], result.name, { type: 'text/markdown' });
+  return openDocument(file, { kind: 'project', path, revision: result.revision });
+}
+
+// The picker's first view: the same applications, names and statuses as My resumes.
+async function listApplications() {
+  const request = ++browseRequest;
+  browserEntries.replaceChildren();
+  browserEntries.inert = false;
+  browserMessage.textContent = 'Loading project resumes…';
+  const applications = await loadApplications().catch(() => []);
+  if (request !== browseRequest || !browser.open) return;
+  hasApplications = applications.some((application) => application.versions.length);
+  // Without the Job Hub backend or any application, the folders are all there is to show.
+  if (!hasApplications) return browseProject();
+  browserView.hidden = false;
+  browserView.textContent = 'Browse folders';
+  browserUp.hidden = true;
+  document.querySelector('#browser-path').textContent = 'My resumes';
+  browserMessage.textContent = 'Choose a resume version.';
+  for (const application of applications) {
+    const { job, tracked } = application;
+    const item = document.createElement('li');
+    item.className = 'browser-application';
+    const name = document.createElement('span');
+    name.dir = 'auto';
+    name.textContent = [job.company, job.title].filter(Boolean).join(' — ');
+    const state = document.createElement('small');
+    state.textContent = tracked?.status || 'not tracked';
+    name.append(state);
+    const versions = document.createElement('span');
+    versions.append(...versionButtons(application, async (path) => {
+      try {
+        if (await openProjectFile(await readProject(path), path)) browser.close();
+        else browserMessage.textContent = 'The document was not opened. Your current editor is unchanged.';
+      } catch (error) { browserMessage.textContent = error.message; }
+    }));
+    item.append(name, versions);
+    browserEntries.append(item);
+  }
+}
+
 async function browseProject(path = '') {
   const request = ++browseRequest;
   browserEntries.inert = true;
   browserMessage.textContent = 'Loading project resumes…';
   try {
-    const response = await fetch(`/__cv-preview/resumes?path=${encodeURIComponent(path)}`, { cache: 'no-store' });
-    if (!response.headers.get('content-type')?.includes('application/json')) {
-      throw new Error('The project folder is available with npm run dev or npm run preview. You can still browse other files.');
-    }
-    const result = await response.json();
+    const result = await readProject(path);
     if (request !== browseRequest || !browser.open) return;
-    if (!response.ok) throw new Error(result.error || 'This folder could not be opened.');
     if (result.kind === 'file') {
-      const file = new File([result.text], result.name, { type: 'text/markdown' });
-      if (await openDocument(file, { kind: 'project', path, revision: result.revision })) browser.close();
+      if (await openProjectFile(result, path)) browser.close();
       else browserMessage.textContent = 'The document was not opened. Your current editor is unchanged.';
       return;
     }
 
     currentFolder = result.path;
+    browserUp.hidden = false;
+    browserView.hidden = !hasApplications;
+    browserView.textContent = 'My resumes';
     browserEntries.replaceChildren();
     document.querySelector('#browser-path').textContent = `agent/resumes${currentFolder ? `/${currentFolder}` : ''}`;
     document.querySelector('#browser-up').disabled = !currentFolder;
@@ -162,13 +216,22 @@ function openProjectBrowser() {
   browserEntries.replaceChildren();
   document.querySelector('#browser-path').textContent = 'agent/resumes';
   document.querySelector('#browser-up').disabled = true;
+  browserView.hidden = true;
   browser.showModal();
-  browseProject();
+  listApplications();
 }
 document.querySelector('#open-file').addEventListener('click', openProjectBrowser);
 document.querySelector('#choose-cv').addEventListener('click', openProjectBrowser);
 document.querySelector('#close-browser').addEventListener('click', () => browser.close());
 document.querySelector('#browser-up').addEventListener('click', () => browseProject(currentFolder.split('/').slice(0, -1).join('/')));
+browserView.addEventListener('click', () => (browserView.textContent === 'My resumes' ? listApplications() : browseProject()));
+// A version button on the My resumes page opens that file in the editor.
+window.addEventListener('studio:open-resume', async ({ detail: { path } }) => {
+  if (saving) return;
+  document.querySelector('#editor-tab').click();
+  try { await openProjectFile(await readProject(path), path); }
+  catch (error) { status.textContent = error.message; }
+});
 browser.addEventListener('close', () => { browseRequest += 1; });
 
 document.querySelector('#browse-other-files').addEventListener('click', async () => {

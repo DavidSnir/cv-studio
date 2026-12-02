@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "cv_studio": {
+      "command": "node",
+      "args": ["../packages/memory-mcp/bin.js"],
+      "env": { "CV_STUDIO_ACTOR": "claude-code" }
+    }
+  }
+}

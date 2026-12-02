@@ -89,9 +89,9 @@ test('zoom, pan, fit, and narrow layout work; graph is excluded from print', asy
   const zoomed = await graph.getAttribute('viewBox');
   expect(zoomed).not.toBe(initial);
   const rect = await graph.boundingBox();
-  await page.mouse.move(rect.x + 100, rect.y + 150);
+  await page.mouse.move(rect.x + 15, rect.y + 15);
   await page.mouse.down();
-  await page.mouse.move(rect.x + 150, rect.y + 200, { steps: 5 });
+  await page.mouse.move(rect.x + 65, rect.y + 65, { steps: 5 });
   await page.mouse.up();
   expect(await graph.getAttribute('viewBox')).not.toBe(zoomed);
   await page.getByRole('button', { name: 'Fit graph', exact: true }).click();

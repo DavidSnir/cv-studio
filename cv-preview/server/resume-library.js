@@ -60,6 +60,22 @@ async function replaceFile(target, content, expectedRevision, mode) {
   }
 }
 
+// Each application folder with the versions that hold a resume.md, newest first.
+async function index(root) {
+  const folders = async (directory) => (await readdir(directory, { withFileTypes: true }))
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'));
+  return Promise.all((await folders(root)).map(async ({ name: slug }) => {
+    const versions = await Promise.all((await folders(join(root, slug)))
+      .filter((entry) => /^v\d+$/.test(entry.name))
+      .sort((a, b) => Number(b.name.slice(1)) - Number(a.name.slice(1)))
+      .map(async ({ name }) => {
+        const found = await stat(join(root, slug, name, 'resume.md')).then((info) => info.isFile(), () => false);
+        return found ? { name, path: `${slug}/${name}/resume.md` } : null;
+      }));
+    return { slug, versions: versions.filter(Boolean) };
+  }));
+}
+
 // Access one configured folder; saving replaces only an existing, revision-matched file.
 export function createResumeLibrary(rootDirectory) {
   const writes = new Map();
@@ -97,8 +113,12 @@ export function createResumeLibrary(rootDirectory) {
       // A new checkout has no resumes yet: the root lists as an empty folder.
       const root = await realpath(rootDirectory).catch((error) => { if (error.code === 'ENOENT') return null; throw error; });
       if (!root) {
+        if (request.method === 'GET' && url.searchParams.has('index')) return send(200, { kind: 'index', resumes: [] });
         if (request.method === 'GET' && !path) return send(200, { kind: 'directory', path, entries: [] });
         throw fail(404, 'This file or folder no longer exists.');
+      }
+      if (request.method === 'GET' && url.searchParams.has('index')) {
+        return send(200, { kind: 'index', resumes: root ? await index(root) : [] });
       }
       const target = await realpath(resolve(root, ...segments));
       const relativePath = relative(root, target);
