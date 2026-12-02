@@ -112,11 +112,18 @@ Use **Reload saved jobs** to reconnect after updating settings.
    to employers, and survives removing the saved opportunity. It records what you tell it; it does
    not detect applications or employer replies.
 
+**Search boards** is a separate search of Indeed (Israel) and LinkedIn: keywords, a location, 1–25
+results per site, and either or both sites. It needs no Serper key or login and runs only when pressed.
+Your keywords and location go to those sites, whose terms prohibit automated access; they may
+rate-limit or block this computer ([ADR 005](../docs/adr/005-jobspy-boards.md)). The report counts
+results per site and says when one failed. Results are saved with the other jobs; filter them by
+**Source**. Applying through CV Studio stays Comeet-only.
+
 The search server invokes only a fixed Python module with bounded JSON over stdin. `.env` is read on the
 server and only documented backend settings are loaded; exported process settings take precedence.
 The API key is never sent to browser code or included in status responses, progress, localStorage,
 or raw error logs. The routes are loopback-only, same-origin, no-store, and expose only status,
-saved listings, details, confirmed local removal, and explicitly approved search—not commands, request-selected file paths,
+saved listings, details, confirmed local removal, and explicitly approved searches—not commands, request-selected file paths,
 uploads, account login, or application submission. Applications use the separate flow below, not these search routes. Job text is sanitized before display; scripts,
 images, embedded content, and unsafe links are removed. Following a posting link is a separate user
 action. CV editing and inventory files are not read or sent by this integration.

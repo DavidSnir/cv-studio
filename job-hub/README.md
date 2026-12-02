@@ -1,7 +1,7 @@
-# Job Hub — Serper + Comeet
+# Job Hub — Serper + Comeet, Indeed and LinkedIn
 
 A **fresh Python CLI**, built without the retired Job Hub implementation, schema,
-tests, configuration, or JobSpy. Searches Google through Serper, separates
+tests, or configuration. Searches Google through Serper, separates
 raw search results from validated postings, expands Comeet company boards, and stores extracted
 jobs in a new SQLite database. No applications, accounts, uploads, CV access, or background monitoring.
 
@@ -17,6 +17,14 @@ The optional [Telegram bot](../telegram/README.md) runs scheduled or confirmed C
 CV Preview's local Job Hub bridge, sharing this database and `job-hub/.env`. It delivers each new saved
 job once, and its application path uses CV Preview's separate reviewed-form controller. This backend
 still performs no uploads or submissions and provides no employer-side status.
+
+## Indeed and LinkedIn
+
+CV Preview's **Search boards** uses [JobSpy](https://github.com/speedyapply/JobSpy) through
+`boards.py`; there is no CLI command and no Telegram search for it. It needs no key and saves into the
+same database with source `indeed` or `linkedin`. Both sites' terms prohibit automated access, and the
+Comeet crawler's robots.txt, host and request-budget rules below do **not** apply to it; see
+[ADR 005](../docs/adr/005-jobspy-boards.md).
 
 ## Setup
 

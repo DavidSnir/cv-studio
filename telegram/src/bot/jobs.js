@@ -1,5 +1,6 @@
 import { InlineKeyboard } from 'grammy';
 import { createDigestService, jobCard } from '../digest.js';
+import { createWatchService } from '../watch.js';
 import { formatDateTime, htmlToText, inlineText, splitText } from '../format.js';
 import { safeUrl } from './views.js';
 
@@ -23,6 +24,26 @@ export function createJobsFlow({ bot, config, store, jobHub, logger, chat, flow,
     jobHub,
     config,
     deliverBatch,
+    notify: (text) => sendLong(text),
+    logger,
+  });
+
+  async function deliverWatchBatch(jobs, meta) {
+    const lines = [`New on Indeed — ${meta.newCount} new${meta.total > 1 ? ` (message ${meta.index}/${meta.total})` : ''}`];
+    const keyboard = new InlineKeyboard();
+    for (const job of jobs) {
+      lines.push('', jobCard(job));
+      const token = store.tokenFor('job', job.identity);
+      keyboard.text(`Details: ${inlineText(job.title, 40)}`, `job:${token}`).row();
+    }
+    await sendText(lines.join('\n'), { reply_markup: keyboard });
+  }
+
+  const watch = createWatchService({
+    store,
+    jobHub,
+    config,
+    deliverBatch: deliverWatchBatch,
     notify: (text) => sendLong(text),
     logger,
   });
@@ -180,5 +201,5 @@ export function createJobsFlow({ bot, config, store, jobHub, logger, chat, flow,
     });
   }
 
-  return { digest, showSavedJobs, showJob, register };
+  return { digest, watch, showSavedJobs, showJob, register };
 }

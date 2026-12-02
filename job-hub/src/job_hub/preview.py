@@ -10,6 +10,7 @@ from datetime import date
 import httpx
 
 from job_hub.adapters.comeet import ComeetAdapter
+from job_hub.boards import DEFAULT_RESULTS, MAX_HOURS, MAX_RESULTS, SITES, search_boards
 from job_hub.config import Settings
 from job_hub.database import TRACK_STATUSES, Database
 from job_hub.discovery import Discovery
@@ -24,8 +25,8 @@ class PreviewError(Exception):
         super().__init__(message)
 
 
-# Sources CV Preview may list, open and remove: crawled Comeet jobs and imported resume folders.
-PREVIEW_SOURCES = ("comeet", "resume")
+# Sources CV Preview may list, open and remove: searched jobs and imported resume folders.
+PREVIEW_SOURCES = ("comeet", *SITES, "resume")
 
 
 def validate(operation, payload):
@@ -40,6 +41,7 @@ def validate(operation, payload):
         "track": {"identity", "status", "event_date", "note"},
         "untrack": {"identity", "event_id"},
         "search": {"keywords", "country", "pages", "max_requests", "search_approved"},
+        "boards": {"keywords", "location", "sites", "results", "hours", "search_approved"},
     }
     if (
         not isinstance(operation, str)
@@ -95,6 +97,25 @@ def validate(operation, payload):
             raise PreviewError(400, "invalid_filter", "Choose an available filter or sort order.")
         if type(payload.get("page", 1)) is not int or not 1 <= payload.get("page", 1) <= 100_000:
             raise PreviewError(400, "invalid_page", "Choose a valid saved-results page.")
+    if operation == "boards":
+        if payload.get("search_approved") is not True:
+            raise PreviewError(400, "approval_required", "Approve this public search first.")
+        if not payload.get("keywords", "").strip():
+            raise PreviewError(400, "keywords_required", "Enter job keywords.")
+        sites = payload.get("sites")
+        if (
+            not isinstance(sites, list)
+            or not sites
+            or not all(isinstance(site, str) and site in SITES for site in sites)
+            or len(set(sites)) != len(sites)
+        ):
+            raise PreviewError(400, "invalid_sites", "Choose Indeed, LinkedIn, or both.")
+        results = payload.get("results", DEFAULT_RESULTS)
+        if type(results) is not int or not 1 <= results <= MAX_RESULTS:
+            raise PreviewError(400, "invalid_limit", f"Choose 1–{MAX_RESULTS} results per site.")
+        hours = payload.get("hours")
+        if hours is not None and (type(hours) is not int or not 1 <= hours <= MAX_HOURS):
+            raise PreviewError(400, "invalid_hours", f"Choose 1–{MAX_HOURS} hours.")
     if operation == "search":
         if payload.get("search_approved") is not True:
             raise PreviewError(
@@ -180,6 +201,21 @@ def dispatch(operation, payload, settings):
             return {"items": database.tracker(), "statuses": list(TRACK_STATUSES)}
         if operation == "saved":
             return database.job_page(**payload)
+        if operation == "boards":
+            result = search_boards(
+                database,
+                payload["keywords"].strip(),
+                location=payload.get("location", "").strip() or "Israel",
+                sites=payload["sites"],
+                results=payload.get("results", DEFAULT_RESULTS),
+                hours=payload.get("hours"),
+            )
+            jobs = []
+            for key in result.pop("identities"):
+                row = database.jobs(identity=key, include_content=False)[0]
+                available = bool(row["description_available"])
+                jobs.append({**listing(row), "description_available": available})
+            return {**result, "jobs": jobs}
         if operation == "remove":
             rows = database.jobs(identity=payload["identity"], include_content=False)
             if (
