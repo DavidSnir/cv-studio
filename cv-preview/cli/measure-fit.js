@@ -13,7 +13,7 @@ export async function readStdin() {
 }
 
 // Renders Markdown with the shared CV renderer in print mode and reports how far it is from one A4 page.
-export async function measureFit({ input, markdown, style = 'editorial', spacing = 'standard', browser = 'auto' }) {
+export async function measureFit({ input, markdown, style = 'modern', spacing = 'compact', browser = 'auto' }) {
   if (markdown === undefined) {
     if (!input) throw new Error('Provide a Markdown file or --stdin.');
     markdown = await readMarkdown(resolve(input));

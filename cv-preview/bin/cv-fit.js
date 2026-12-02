@@ -10,8 +10,8 @@ of each section so you know where to cut. Nothing is written; the input is read-
 
 Options:
       --stdin             Read Markdown from stdin instead of a file
-      --style STYLE       editorial (default) or modern
-      --spacing SPACING   standard (default) or compact
+      --style STYLE       editorial or modern (default)
+      --spacing SPACING   standard or compact (default)
       --browser BROWSER   auto (default), edge, chrome, or chromium
       --json              Print a JSON result to stdout (errors go to stderr)
   -h, --help              Show this help
@@ -24,8 +24,8 @@ try {
     allowPositionals: true,
     options: {
       stdin: { type: 'boolean', default: false },
-      style: { type: 'string', default: 'editorial' },
-      spacing: { type: 'string', default: 'standard' },
+      style: { type: 'string', default: 'modern' },
+      spacing: { type: 'string', default: 'compact' },
       browser: { type: 'string', default: 'auto' },
       json: { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h', default: false },

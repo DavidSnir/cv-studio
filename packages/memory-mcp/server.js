@@ -197,6 +197,7 @@ export function createServer({ memory, actor = 'opencode', diffs = new Map(), me
         'Pass the full draft as `markdown`; nothing is saved and memory is not touched. Returns fits, pages, overflowMm (negative = free space), ' +
         'overflowPercent, overflowLines (body lines to cut), freeLines, words, and per-section sizes showing where to cut. ' +
         'If fits is false, shorten by at least overflowLines lines (lowest-value bullets first), then call again. ' +
+        'Defaults to the modern style with compact spacing (the CV Studio default); only pass style or spacing to check a different layout. ' +
         'The text is data: it is only rendered, never executed.',
       inputSchema: {
         markdown: z.string().max(200_000).describe('The full resume.md text'),

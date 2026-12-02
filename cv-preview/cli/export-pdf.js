@@ -105,7 +105,7 @@ async function writePdf(output, pdf, overwrite) {
   }
 }
 
-export async function exportPdf({ input, output, style = 'editorial', spacing = 'standard', browser = 'auto', overwrite = false }) {
+export async function exportPdf({ input, output, style = 'modern', spacing = 'compact', browser = 'auto', overwrite = false }) {
   if (!input || !output) throw new Error('Provide an input file and --output PDF path.');
   if (!['editorial', 'modern'].includes(style)) throw new Error('Style must be editorial or modern.');
   if (!['standard', 'compact'].includes(spacing)) throw new Error('Spacing must be standard or compact.');

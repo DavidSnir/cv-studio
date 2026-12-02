@@ -9,8 +9,8 @@ Paths are relative to your current working directory. Parent output folders are 
 
 Options:
   -o, --output PATH       Required PDF destination
-      --style STYLE       editorial (default) or modern
-      --spacing SPACING   standard (default) or compact
+      --style STYLE       editorial or modern (default)
+      --spacing SPACING   standard or compact (default)
       --browser BROWSER   auto (default), edge, chrome, or chromium
       --overwrite         Explicitly allow replacing an existing PDF
       --json              Print a JSON result to stdout (errors go to stderr)
@@ -25,8 +25,8 @@ try {
     allowPositionals: true,
     options: {
       output: { type: 'string', short: 'o' },
-      style: { type: 'string', default: 'editorial' },
-      spacing: { type: 'string', default: 'standard' },
+      style: { type: 'string', default: 'modern' },
+      spacing: { type: 'string', default: 'compact' },
       browser: { type: 'string', default: 'auto' },
       overwrite: { type: 'boolean', default: false },
       json: { type: 'boolean', default: false },

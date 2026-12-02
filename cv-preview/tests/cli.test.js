@@ -103,8 +103,8 @@ test('CLI creates a real one-page CV PDF, handles spaces/Unicode, and protects e
 
   const replaced = await run([input, '-o', output, '--overwrite', '--json']);
   assert.equal(replaced.code, 0, replaced.stderr);
-  assert.equal(JSON.parse(replaced.stdout).style, 'editorial');
-  assert.equal(JSON.parse(replaced.stdout).spacing, 'standard');
+  assert.equal(JSON.parse(replaced.stdout).style, 'modern');
+  assert.equal(JSON.parse(replaced.stdout).spacing, 'compact');
   assert.equal(pageCount(await readFile(join(fixture, output))), 1);
   assert.deepEqual(await readFile(join(fixture, input)), original);
   assert(!(await readdir(join(fixture, 'pdf output'))).some((name) => name.endsWith('.tmp')));
