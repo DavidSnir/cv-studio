@@ -299,3 +299,23 @@ test('mobile jobs fit the viewport and are excluded from CV printing', async ({ 
   await expect(page.locator('#job-search')).toHaveCSS('display', 'none');
   await expect(page.locator('#editor-workspace')).toHaveCSS('display', 'block');
 });
+
+test('board search sends the chosen sites without a Serper key and reports a blocked site', async ({ page }) => {
+  const hub = await mockJobs(page);
+  hub.handlers['/status'] = (route) => route.fulfill({ json: { has_api_key: false } });
+  hub.handlers['/boards'] = (route) => route.fulfill({ status: 202, json: finishedRun({
+    jobs: [{ ...job, source: 'indeed' }],
+    summary: { status: 'partial', location: 'Israel', results_per_site: 15, new_jobs_added: 1, existing_jobs_updated: 0,
+      sites: [{ site: 'indeed', found: 1, failed: false, warnings: 0 }, { site: 'linkedin', found: 0, failed: true, warnings: 0 }] },
+    failures: [{ stage: 'linkedin', code: 'site_search_failed_or_blocked' }] }) });
+  await page.goto('/'); await openJobs(page);
+  await expect(page.getByRole('button', { name: 'Search Comeet', exact: false })).toBeDisabled();
+  await page.getByLabel('Board keywords', { exact: true }).fill('Junior DevOps');
+  await page.getByRole('button', { name: 'Search boards', exact: false }).click();
+  await expect(page.locator('#job-run-summary')).toContainText('Indeed: 1 · LinkedIn: 0 (failed or blocked)');
+  await expect(page.locator('#job-results .js-card')).toContainText('Indeed');
+  await expect(page.getByRole('button', { name: 'Apply through CV Studio', exact: true })).toHaveCount(0);
+  expect(hub.calls.find((call) => call.path === '/boards').body).toEqual({
+    keywords: 'Junior DevOps', location: 'Israel', sites: ['indeed', 'linkedin'], results: 15, search_approved: true,
+  });
+});

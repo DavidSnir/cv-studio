@@ -22,6 +22,11 @@ export function createJobHub({ directory, runner = createJobSearchRunner(directo
         search_approved: true,
       }, options);
     },
+    async boards({ keywords, location, sites, results, hours }, options) {
+      return run('boards', {
+        keywords, location, sites, results, hours, search_approved: true,
+      }, options);
+    },
     async saved({ page = 1 } = {}, options) {
       if (!Number.isInteger(page) || page < 1 || page > 100_000) throw Object.assign(new Error('Choose a valid saved-jobs page.'), { status: 400 });
       return run('saved', { page, sort: 'last_seen' }, options);

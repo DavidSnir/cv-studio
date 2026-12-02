@@ -56,6 +56,7 @@ export function createBot({
   return {
     bot,
     digest: jobs.digest,
+    watch: jobs.watch,
     attachScheduler(value) { shared.run.scheduler = value; },
     async start() {
       await bot.init();

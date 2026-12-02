@@ -170,3 +170,14 @@ Get-ChildItem src -Filter *.js | ForEach-Object { node --check $_.FullName }
 ```
 
 A passing test suite does not prove live Comeet compatibility, employer acceptance, CAPTCHA behavior, Telegram delivery, or ATS suitability. Keep the visible browser available and verify uncertain submissions with the employer.
+
+## Indeed watch
+
+On by default, so `make on` starts it with the bot; set `WATCH_ENABLED=false` in `telegram/.env` to turn it off. It checks Indeed (through JobSpy, see `docs/adr/005-jobspy-boards.md`) every `WATCH_INTERVAL_MINUTES` (default 10, minimum 5) and message only postings not sent before. It makes no Serper requests, uses no login or proxy, and does not touch LinkedIn, which blocked a test search.
+
+- **Keywords:** `WATCH_KEYWORDS` is a comma-separated list (default `junior software engineer, junior DevOps, junior AI`). Indeed Israel returns nothing for queries containing "junior", so each search drops that word and the titles are filtered afterwards: junior-looking titles and titles with no seniority word are kept, titles naming senior, lead, principal, staff, head, director, manager or architect are dropped. Entry-level roles whose title says neither are not recognised as such.
+- **Window:** `WATCH_HOURS` (default 24) limits postings by age, `WATCH_RESULTS` (default 25, maximum) per keyword, `WATCH_LOCATION` defaults to Israel.
+- **First check:** it records what already exists and sends one summary message, so the first run does not flood the chat.
+- **Limits:** at most 24 postings per check; the rest follow on the next check. A message that failed to send is retried. After 3 failed checks in a row one notice is sent, and one more when it recovers.
+- **Pause:** `/pause` and `/resume` also pause and resume the watch. Delivered postings share the digest's "already sent" list.
+- **Tests:** `test/watch.test.js` uses a fake Job Hub and synthetic postings only.

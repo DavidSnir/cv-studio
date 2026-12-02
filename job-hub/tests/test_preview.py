@@ -335,3 +335,103 @@ def test_progress_counts_the_newest_search_run(database):
     result = database.raw_result(run_id, SearchResult("t", URL, "", "q", 1, 1), "job")
     database.save_job(Job("comeet", "Role", URL), result)
     assert dispatch("progress", {}, settings) == {"results": 1, "jobs": 1}
+
+
+def board_row(**changes):
+    return {
+        "id": "in-synthetic1",
+        "title": "Junior Fictional Engineer",
+        "company": "Fictional Labs",
+        "location": "Haifa, Israel",
+        "job_url": "https://il.indeed.com/viewjob?jk=synthetic1",
+        "job_url_direct": None,
+        "job_type": "fulltime",
+        "job_level": None,
+        "is_remote": False,
+        "description": "<p>Fictional only.</p>",
+        **changes,
+    }
+
+
+def test_board_search_needs_no_key_saves_jobs_and_survives_a_blocked_site(database, monkeypatch):
+    def scraper(site, keywords, location, results, hours):
+        assert (keywords, location, results, hours) == ("Junior", "Israel", 15, None)
+        if site == "linkedin":
+            raise RuntimeError("synthetic-detail-must-not-leak")
+        return [board_row(), board_row(id="in-2", job_url="javascript:alert(1)")], False, 0
+
+    monkeypatch.setattr("job_hub.boards.scrape", scraper)
+    settings = settings_for(database)
+    payload = {"keywords": " Junior ", "sites": ["linkedin", "indeed"], "search_approved": True}
+    found = dispatch("boards", payload, settings)
+    assert [job["source"] for job in found["jobs"]] == ["indeed"]
+    assert found["jobs"][0]["seniority"] == "Junior"
+    assert found["jobs"][0]["employment_type"] == "Full-time"
+    assert found["jobs"][0]["description_available"] is True
+    assert found["summary"]["status"] == "partial"
+    assert found["summary"]["new_jobs_added"] == 1
+    assert {f["code"] for f in found["failures"]} == {
+        "site_search_failed_or_blocked",
+        "incomplete_posting",
+    }
+    assert "synthetic-detail" not in json.dumps(found)
+    identity = found["jobs"][0]["identity"]
+    assert dispatch("saved", {"source": "indeed"}, settings)["total"] == 1
+    assert dispatch("detail", {"identity": identity}, settings)["queries"] == [
+        "indeed: Junior · Israel"
+    ]
+    again = dispatch("boards", {**payload, "sites": ["indeed"]}, settings)
+    assert again["summary"]["existing_jobs_updated"] == 1
+    assert dispatch("remove", {"identity": identity, "removal_approved": True}, settings)["removed"]
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"search_approved": False},
+        {"sites": []},
+        {"sites": ["glassdoor"]},
+        {"sites": ["indeed", "indeed"]},
+        {"sites": "indeed"},
+        {"results": 26},
+        {"results": True},
+        {"hours": 0},
+        {"hours": 721},
+        {"hours": "24"},
+        {"keywords": "  "},
+        {"proxies": ["synthetic"]},
+    ],
+)
+def test_invalid_board_searches_fail_before_io(changes, tmp_path):
+    payload = {"keywords": "DevOps", "sites": ["indeed"], "search_approved": True, **changes}
+    with pytest.raises(PreviewError):
+        dispatch("boards", payload, Settings(database=tmp_path / "uncreated.sqlite3"))
+    assert not (tmp_path / "uncreated.sqlite3").exists()
+
+
+def test_real_jobspy_frame_becomes_plain_rows_without_network(monkeypatch):
+    """Runs the installed library; only its site scraper is replaced."""
+    import jobspy
+    from jobspy.model import JobPost, Scraper
+
+    from job_hub.boards import scrape, to_job
+
+    class Synthetic(Scraper):
+        def scrape(self, scraper_input):
+            assert scraper_input.country_indeed.value == "israel"
+            self.warn("synthetic warning")
+            return [JobPost(id="in-1", title="Fictional Engineer", job_url="https://il.indeed.com/x")]
+
+    monkeypatch.setitem(jobspy.SCRAPER_MAPPING, jobspy.Site.INDEED, Synthetic)
+    seen = []
+    original = jobspy.scrape_jobs
+    monkeypatch.setattr(
+        jobspy, "scrape_jobs", lambda **kw: seen.append(kw["hours_old"]) or original(**kw)
+    )
+    rows, failed, warnings = scrape("indeed", "Engineer", "Israel", 5, 24)
+    assert seen == [24]
+    assert (failed, warnings) == (False, 1)
+    job = to_job("indeed", rows[0])
+    assert (job.external_id, job.title) == ("in-1", "Fictional Engineer")
+    assert (job.company, job.location, job.employment_type, job.remote_type) == (None,) * 4
+    assert (job.description, job.apply_url) == (None, None)

@@ -13,6 +13,7 @@ import { createJobHub } from './jobs.js';
 import { loadProfile } from './profile.js';
 import { pathExists } from './resume.js';
 import { createScheduler } from './scheduler.js';
+import { createWatchLoop } from './watch.js';
 import { openStore } from './store.js';
 
 function log(message, ...details) {
@@ -147,12 +148,24 @@ async function main() {
   if (catchup.ran) log(`Caught up the missed digest from ${catchup.latest.toISOString()}.`);
   else if (catchup.reason === 'outside-grace') log('A scheduled digest was missed outside the grace window; waiting for the next schedule.');
 
+  const watchLoop = createWatchLoop({
+    run: () => botService.watch.run(),
+    intervalMs: config.watch.intervalMinutes * 60_000,
+    isPaused: () => store.getSetting('digest_paused') === 'true',
+    logger: console,
+  });
+  if (config.watch.enabled) {
+    watchLoop.start();
+    log(`Indeed watch: every ${config.watch.intervalMinutes} min for ${config.watch.keywords.join(', ')} (${config.watch.location}, past ${config.watch.hours} h).`);
+  }
+
   let shuttingDown = false;
   async function shutdown(signal) {
     if (shuttingDown) return;
     shuttingDown = true;
     log(`Stopping (${signal})…`);
     scheduler.stop();
+    watchLoop.stop();
     await botService.stop().catch(() => {});
     await apply.close().catch(() => {});
     store.close();

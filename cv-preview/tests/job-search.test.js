@@ -205,3 +205,11 @@ test('a search outlives its request and is stopped when the server closes', asyn
     assert.equal(signal.aborted, true);
   } finally { own.closeAllConnections(); own.close(); }
 });
+
+test('board searches need approval, reject other options, and run as the boards operation', async () => {
+  const body = { keywords: 'DevOps', location: 'Israel', sites: ['indeed'], results: 5 };
+  assert.equal((await post(body, {}, '/boards')).status, 400);
+  assert.equal((await post({ ...body, search_approved: true, proxies: [] }, {}, '/boards')).status, 400);
+  assert.equal((await post({ ...body, search_approved: true }, {}, '/boards')).status, 202);
+  assert.equal((await finishedSearch()).data.operation, 'boards');
+});

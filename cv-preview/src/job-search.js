@@ -9,6 +9,7 @@ const node = (tag, text, className) => {
   return element;
 };
 const words = (value) => String(value || '').replaceAll('_', ' ');
+const sources = { comeet: 'Comeet', indeed: 'Indeed', linkedin: 'LinkedIn', resume: 'Resume' };
 const date = (value) => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleDateString() : 'Unknown';
 // Tracker dates are plain YYYY-MM-DD days; parse as local so they never shift across time zones.
 const day = (value) => { const [y, m, d] = String(value).split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); };
@@ -70,6 +71,8 @@ export function initJobSearch() {
   const discoveryForm = select('#job-discovery-form');
   const filterForm = select('#job-saved-filters');
   const searchButton = select('#job-discover');
+  const boardsForm = select('#job-boards-form');
+  const boardsButton = select('#job-boards-search');
   const results = select('#job-results');
   const detail = select('#job-detail');
   const latestButton = select('#job-show-latest');
@@ -80,6 +83,7 @@ export function initJobSearch() {
   let initialized = false;
   let loading = false;
   let configured = false;
+  let connected = false;
   let searching = false;
   let removing = false;
   let tracker = { items: [], statuses: [] };
@@ -98,7 +102,9 @@ export function initJobSearch() {
   function buttons() {
     searchButton.disabled = !configured || searching || removing || loading;
     for (const button of detail.querySelectorAll('.js-remove')) button.disabled = searching || removing;
+    boardsButton.disabled = !connected || searching || removing || loading;
     select('#job-discovery-fields').disabled = searching;
+    select('#job-boards-fields').disabled = searching;
     latestButton.disabled = !latest;
     latestButton.setAttribute('aria-pressed', String(mode === 'latest'));
     savedButton.setAttribute('aria-pressed', String(mode === 'saved'));
@@ -172,7 +178,7 @@ export function initJobSearch() {
       const company = node('span', job.company || 'Employer not published', 'js-company'); company.dir = 'auto';
       const heading = node('h3', job.title); heading.dir = 'auto';
       card.append(company, heading,
-        node('p', [job.location || 'Location not published', job.seniority || 'Seniority unknown'].join(' · ')),
+        node('p', [job.location || 'Location not published', job.seniority || 'Seniority unknown', sources[job.source]].filter(Boolean).join(' · ')),
         node('small', `Found ${date(job.first_seen)} · last seen ${date(job.last_seen)}`));
       const tracked = tracker.items.find((item) => item.identity === job.identity);
       if (tracked) card.append(statusBadge(tracked));
@@ -255,7 +261,7 @@ export function initJobSearch() {
       const lastPage = Math.max(1, Math.ceil(data.total / data.page_size));
       if (page > lastPage) { page = lastPage; return await loadSaved(); }
       renderJobs(data.jobs, `${data.total} saved ${data.total === 1 ? 'opportunity' : 'opportunities'}`,
-        'No saved jobs match these filters. Run Search Comeet to discover postings, or clear the saved filters. Unknown seniority is included when Any is selected.');
+        'No saved jobs match these filters. Run a search to discover postings, or clear the saved filters. Unknown seniority is included when Any is selected.');
       select('#job-page').textContent = `Page ${page} of ${Math.max(1, Math.ceil(data.total / data.page_size))}`;
       select('#job-next').disabled = page * data.page_size >= data.total;
       select('#job-previous').disabled = page === 1;
@@ -313,20 +319,29 @@ export function initJobSearch() {
     filterForm.querySelector('button[type="submit"]').disabled = false;
     buttons(); clearDetail();
     renderJobs([...latest.jobs].sort(byFound), `${latest.jobs.length} extracted ${latest.jobs.length === 1 ? 'job' : 'jobs'} from latest search`,
-      latest.summary.status === 'partial' ? 'No job records extracted in this partial search. Discovered URLs are not validated job records. Review failures and limits above.' : 'No job records extracted. Google is not a complete index; try different keywords.');
+      latest.summary.status === 'partial' ? 'No job records extracted in this partial search. Discovered URLs are not validated job records. Review failures and limits above.' : 'No job records extracted. No search is complete; try different keywords.');
   }
   function renderReport(data, keywords) {
     const summary = data.summary;
-    const usage = summary.serper;
     const report = select('#job-run'); report.hidden = false;
     report.dataset.partial = String(summary.status === 'partial');
     select('#job-run-title').textContent = `Search: ${keywords}`;
-    const credits = `${usage.reported_credits} provider-reported credits${usage.responses_without_credit_count ? ` · ${usage.responses_without_credit_count} responses without credit counts` : ''}${usage.uncertain_requests ? ` · ${usage.uncertain_requests} requests with uncertain usage` : ''}`;
-    select('#job-run-summary').textContent = `${summary.status === 'partial' ? 'Partial / limited search' : 'Search finished'} · ${summary.google_results_retrieved} Google results · ${summary.distinct_posting_urls} distinct posting URLs · ${summary.valid_jobs_extracted} jobs extracted · ${summary.new_jobs_added} new / ${summary.existing_jobs_updated} updated · ${summary.failed_extractions} extraction failures · ${usage.request_attempts} Serper attempts · ${credits}. Not exhaustive coverage.`;
     const coverage = select('#job-run-coverage'); coverage.replaceChildren();
+    const failed = data.failures.map((failure) => node('p', `${words(failure.stage)}: ${words(failure.code)}${failure.query ? ` · ${failure.query}` : ''}`, 'js-warning'));
+    const outcome = summary.status === 'partial' ? 'Partial / limited search' : 'Search finished';
+    if (summary.sites) {
+      const perSite = summary.sites.map((site) => `${sources[site.site]}: ${site.found}${site.failed ? ' (failed or blocked)' : ''}`).join(' · ');
+      select('#job-run-summary').textContent = `${outcome} · ${perSite} · ${summary.new_jobs_added} new / ${summary.existing_jobs_updated} updated. Not exhaustive coverage.`;
+      coverage.append(node('p', `Up to ${summary.results_per_site} results per site in ${summary.location}.`),
+        ...summary.sites.filter((site) => site.warnings).map((site) => node('p', `${sources[site.site]} warnings: ${site.warnings} (some details may be missing)`, 'js-warning')), ...failed);
+      return;
+    }
+    const usage = summary.serper;
+    const credits = `${usage.reported_credits} provider-reported credits${usage.responses_without_credit_count ? ` · ${usage.responses_without_credit_count} responses without credit counts` : ''}${usage.uncertain_requests ? ` · ${usage.uncertain_requests} requests with uncertain usage` : ''}`;
+    select('#job-run-summary').textContent = `${outcome} · ${summary.google_results_retrieved} Google results · ${summary.distinct_posting_urls} distinct posting URLs · ${summary.valid_jobs_extracted} jobs extracted · ${summary.new_jobs_added} new / ${summary.existing_jobs_updated} updated · ${summary.failed_extractions} extraction failures · ${usage.request_attempts} Serper attempts · ${credits}. Not exhaustive coverage.`;
     coverage.append(node('p', summary.limits.length ? `Limits: ${summary.limits.map(words).join(', ')}` : 'No processing cap was reached. This does not establish complete market coverage.'));
     for (const query of summary.queries) coverage.append(node('p', `${query.query} · ${query.pages_received} pages · ${words(query.stop_reason || 'stopped')}${query.error_code ? ` · ${words(query.error_code)}` : ''}`));
-    for (const failure of data.failures) coverage.append(node('p', `${words(failure.stage)}: ${words(failure.code)}${failure.query ? ` · ${failure.query}` : ''}`, 'js-warning'));
+    coverage.append(...failed);
   }
   async function connect() {
     if (loading) return;
@@ -335,10 +350,11 @@ export function initJobSearch() {
     try {
       const metadata = await jobsApi('/status');
       configured = metadata.has_api_key;
+      connected = true;
       select('#job-backend').textContent = configured ? 'Local backend · Serper key configured' : 'Local backend · API key missing';
-      status.textContent = configured ? 'Connected. Saved jobs are local; only Search Comeet uses Serper credits.' : 'Saved jobs remain available. Set SERPER_API_KEY locally in job-hub/.env to enable new searches.';
+      status.textContent = configured ? 'Connected. Saved jobs are local; only Search Comeet uses Serper credits.' : 'Saved jobs and board search remain available. Set SERPER_API_KEY locally in job-hub/.env to enable Search Comeet.';
     } catch (error) {
-      configured = false;
+      configured = connected = false;
       select('#job-backend').textContent = 'Backend setup needed';
       status.textContent = `${error.message} CV editing remains available.`;
     } finally { loading = false; reload.disabled = false; buttons(); }
@@ -364,6 +380,17 @@ export function initJobSearch() {
     const started = `Searching for “${keywords}”. Up to ${payload.max_requests} Serper attempts; Comeet pages are fetched sequentially. This may take several minutes. No applications are sent.`;
     await follow(async () => (await jobsApi('/search', payload)).run, keywords, started);
   });
+  boardsForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!connected || searching || removing || loading) return;
+    const fields = new FormData(boardsForm);
+    const keywords = String(fields.get('keywords')).trim();
+    const payload = { keywords, location: String(fields.get('location')).trim(), sites: fields.getAll('sites').map(String),
+      results: Number(fields.get('results')), search_approved: true };
+    if (!payload.sites.length) { searchStatus.textContent = 'Choose Indeed, LinkedIn, or both.'; return; }
+    const started = `Searching ${payload.sites.map((site) => sources[site]).join(' and ')} for “${keywords}”. This may take a few minutes. No applications are sent.`;
+    await follow(async () => (await jobsApi('/boards', payload)).run, keywords, started);
+  });
   async function follow(start, keywords, started) {
     searching = true; buttons();
     searchStatus.textContent = started;
@@ -374,7 +401,7 @@ export function initJobSearch() {
       latest = data; renderReport(data, keywords); showLatest();
       searchStatus.textContent = `${data.jobs.length} extracted jobs are available below and saved in SQLite. ${data.summary.status === 'partial' ? 'The search was partial; review the report.' : 'Search finished.'}`;
     } catch (error) {
-      searchStatus.textContent = `${error.message} Previously saved jobs are preserved. Reload saved jobs before retrying; no automatic paid retry will run.`;
+      searchStatus.textContent = `${error.message} Previously saved jobs are preserved. Reload saved jobs before retrying; no automatic retry will run.`;
     } finally { searching = false; buttons(); }
   }
   latestButton.addEventListener('click', showLatest);

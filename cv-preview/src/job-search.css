@@ -8,6 +8,9 @@ body[data-workspace="jobs"] .app-footer { display: none; }
 .js-badge { font-size: 11px; padding: 7px 10px; border: 1px solid #cfdbcb; border-radius: 20px; white-space: nowrap; }
 .js-discovery-form, .js-filters, .js-report { background: #fcfcf9; border: 1px solid var(--border); border-radius: 9px; padding: 18px; }
 .js-discovery-form fieldset { display: grid; grid-template-columns: minmax(180px, 2fr) minmax(90px, .6fr) repeat(2, minmax(110px, 1fr)) auto; gap: 14px; align-items: end; border: 0; margin: 0; padding: 0; min-width: 0; }
+#job-boards-form { margin-top: 14px; }
+.js-sites { display: flex; flex-direction: column; gap: 4px; }
+.js-sites label { display: flex; flex-direction: row; align-items: center; gap: 6px; white-space: nowrap; }
 .job-search label { display: flex; flex-direction: column; gap: 7px; font-size: 11px; color: #52675a; min-width: 0; }
 .job-search input, .job-search select { font: inherit; border: 1px solid #cdd5c9; border-radius: 5px; padding: 10px; background: #fff; color: #253c3b; width: 100%; min-width: 0; }
 .js-filters { display: grid; grid-template-columns: repeat(3, minmax(100px, 1fr)); align-items: end; gap: 14px; margin-bottom: 20px; }

@@ -18,6 +18,7 @@ const fileKeys = new Set([
   'TELEGRAM_BOT_TOKEN', 'TELEGRAM_USER_ID', 'TELEGRAM_TIMEZONE',
   'JOB_KEYWORDS', 'JOB_COUNTRY', 'JOB_PAGES', 'JOB_MAX_REQUESTS',
   'DIGEST_TIMES', 'DIGEST_ENABLED', 'DIGEST_GRACE_MINUTES', 'DIGEST_EMPTY_NOTIFY',
+  'WATCH_ENABLED', 'WATCH_KEYWORDS', 'WATCH_LOCATION', 'WATCH_INTERVAL_MINUTES', 'WATCH_HOURS', 'WATCH_RESULTS',
   'OPENCODE_MODEL', 'OPENCODE_AGENT', 'AGENT_TIMEOUT_MINUTES',
   'TELEGRAM_DB_PATH',
 ]);
@@ -132,6 +133,13 @@ export function loadConfig({ directory = telegramDirectory, environment = readEn
   const country = text(environment, 'JOB_COUNTRY', 'il').trim();
   if (!/^[a-zA-Z]{2}$/.test(country)) problems.push('JOB_COUNTRY must be a two-letter country code such as il.');
 
+  const watchKeywords = text(environment, 'WATCH_KEYWORDS', 'junior software engineer, junior DevOps, junior AI')
+    .split(',').map((part) => part.trim()).filter(Boolean);
+  if (!watchKeywords.length || watchKeywords.length > 10 || watchKeywords.some((part) => part.length > 100)) {
+    problems.push('WATCH_KEYWORDS must list 1–10 comma-separated searches of up to 100 characters.');
+  }
+  const watchLocation = text(environment, 'WATCH_LOCATION', 'Israel').trim() || 'Israel';
+
   const dbPath = localPath(directory, text(environment, 'TELEGRAM_DB_PATH', '').trim() || '.local/telegram.sqlite3', 'TELEGRAM_DB_PATH', problems);
 
   const config = {
@@ -158,6 +166,17 @@ export function loadConfig({ directory = telegramDirectory, environment = readEn
       batchSize: 8,
       batchCharacters: 3400,
       throttleMs: 1000,
+    },
+    watch: {
+      enabled: boolean(environment, 'WATCH_ENABLED', true, problems),
+      keywords: watchKeywords,
+      location: watchLocation,
+      intervalMinutes: integer(environment, 'WATCH_INTERVAL_MINUTES', 10, 5, 1440, problems),
+      hours: integer(environment, 'WATCH_HOURS', 24, 1, 720, problems),
+      results: integer(environment, 'WATCH_RESULTS', 25, 1, 25, problems),
+      sites: ['indeed'],
+      maxPerRun: 24,
+      failureNoticeAfter: 3,
     },
     opencode: {
       model,
