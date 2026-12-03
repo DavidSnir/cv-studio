@@ -2,6 +2,8 @@ const vacancyLimit = 60_000;
 
 export const memoryReadTools = ['snapshot', 'get', 'search', 'evidence']
   .map((tool) => `cv_studio_memory_${tool}`);
+// Read-only page-fit check (agent/.opencode memory-mcp `cv_fit`): renders a draft, writes nothing.
+export const fitTool = 'cv_studio_cv_fit';
 const memoryWriteTools = ['propose', 'commit', 'discard', 'history'].map((tool) => `cv_studio_memory_${tool}`);
 
 // Last matching rule wins. Everything is denied first, then the few actions this
@@ -25,7 +27,7 @@ export const agentPermissions = [
   { action: 'edit', resource: 'resumes/*', effect: 'allow' },
   { action: 'edit', resource: 'resumes/**', effect: 'allow' },
   { action: 'skill', resource: 'cv-studio-run', effect: 'allow' },
-  ...memoryReadTools.map((action) => ({ action, resource: '*', effect: 'allow' })),
+  ...[...memoryReadTools, fitTool].map((action) => ({ action, resource: '*', effect: 'allow' })),
   ...memoryWriteTools.map((action) => ({ action, resource: '*', effect: 'deny' })),
 ];
 
@@ -55,6 +57,7 @@ function vacancyBlock({ company, role, postingUrl, description, requirements }) 
 const rules = [
   'Use the cv-studio-run skill\'s Generate/revise branch.',
   'Read career memory with the memory_snapshot tool (and memory_get, memory_search, memory_evidence); never change memory and never read inventory/.',
+  'Before saving resume.md, call the cv_studio_cv_fit tool with the full draft as `markdown`. If `fits` is false, cut at least `overflowLines` lines (lowest-value bullets first, using the per-section sizes) and check again until it fits; never drop required evidence or invent compressed history.',
   'Save exactly two files in the target directory: resume.md and gaps.md.',
   'Do not export a PDF; the bot does that after the turn.',
   'Do not save the vacancy, chat, or any extra artifact.',
@@ -166,14 +169,17 @@ function terminalFailure(messages, since) {
   // Explain known failures without relaying raw provider data to Telegram.
   const error = idle?.error || assistant?.error;
   let reason = 'OpenCode could not complete the agent turn.';
+  let code;
   if (error?.type === 'provider.free-limit') {
+    code = 'quota';
     reason = 'The selected OpenCode model reached its free usage limit. Choose another model or connect a provider with available quota.';
   } else if (error?.status === 429) {
+    code = 'quota';
     reason = 'The model provider rejected the request because of a rate or usage limit. Check the provider quota before trying again.';
   } else if ([401, 403].includes(error?.status)) {
     reason = 'The model provider denied access. Check the provider sign-in and model access in OpenCode.';
   }
-  return { state: 'failed', error: `${reason} Nothing was retried automatically.` };
+  return { state: 'failed', code, error: `${reason} Nothing was retried automatically.` };
 }
 
 export function createAgentService({

@@ -5,7 +5,7 @@ import { Service } from '@opencode/client/service';
 import { resolveStudioPath } from '../../packages/core/apps/index.js';
 import { createApplicationService } from '../../cv-preview/server/job-application.js';
 import { createAgentService } from './agent.js';
-import { createPipelineAgent, createPipelineRun } from './drafter.js';
+import { createClaudeFallback, withClaudeFallback } from './claude-fallback.js';
 import { createApplyService } from './apply.js';
 import { createBot } from './bot.js';
 import { ConfigError, loadConfig } from './config.js';
@@ -56,14 +56,12 @@ async function connectAgent(config) {
       statusMs: config.opencode.statusMs,
       logger: console,
     });
-    // Drafts and revisions run through the generation pipeline; chat follow-ups stay with the agent.
-    const service = createPipelineAgent({
-      agent: turns,
+    // Drafts run as plain agent turns in their own session. On a usage limit they move to Claude (herdr).
+    const fallback = createClaudeFallback({
       agentDir: config.agentDir,
-      run: createPipelineRun({ client, model: config.opencode.model }),
       timeoutMs: config.opencode.timeoutMs,
-      logger: console,
     });
+    const service = withClaudeFallback({ agent: turns, fallback });
     return { service, client, endpoint };
   } catch (error) {
     log(`OpenCode is unavailable at startup: ${error.message}`);

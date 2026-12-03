@@ -13,6 +13,8 @@ test('agent permissions deny first and allow only the generation surface', () =>
   for (const action of memoryReadTools) {
     assert.ok(agentPermissions.some((item) => item.action === action && item.effect === 'allow'), action);
   }
+  assert.ok(agentPermissions.some((item) => item.action === 'cv_studio_cv_fit' && item.effect === 'allow'), 'page-fit check');
+  assert.match(buildDraftPrompt({ company: 'A', role: 'B', description: 'd', requirements: '', targetDirectory: 'resumes/a/v1' }), /cv_studio_cv_fit/);
   for (const tool of ['propose', 'commit', 'discard', 'history']) {
     const action = `cv_studio_memory_${tool}`;
     const last = agentPermissions.findLast((item) => item.action === action || item.action === '*');

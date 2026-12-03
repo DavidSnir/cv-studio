@@ -42,6 +42,7 @@ export function createPipelineAgent({ agent, agentDir, run, timeoutMs = 20 * 60_
           previous: request.previousDirectory ? join(agentDir, request.previousDirectory) : null,
           changes: request.changes || '',
           signal: both,
+          sessionID: input.sessionID,
           log: (message) => onStatus({ label: STEPS[message] || 'Checking the draft', elapsedMs: now() - startedAt }),
         });
         work.catch(() => {});
@@ -64,7 +65,7 @@ export function createPipelineAgent({ agent, agentDir, run, timeoutMs = 20 * 60_
 
 // The real pipeline run. Imported lazily so tests and a missing install do not break bot startup.
 export function createPipelineRun({ client, model }) {
-  return async ({ vacancy, directory, previous, changes, signal, log }) => {
+  return async ({ vacancy, directory, previous, changes, signal, log, sessionID }) => {
     const [{ generate }, { createOpenCodeEngine }, { openMemory, resolveMemoryPath }, { measureFit }] = await Promise.all([
       import('../../packages/core/generate/index.js'),
       import('../../packages/core/engine/index.js'),
@@ -75,7 +76,8 @@ export function createPipelineRun({ client, model }) {
     try {
       return await generate({
         memory, vacancy, directory, previous, changes, signal, log,
-        engine: createOpenCodeEngine({ client, model }),
+        // Run in the draft's own session so it shows the work instead of staying empty.
+        engine: createOpenCodeEngine({ client, model, sessionID }),
         measureFit: ({ markdown }) => measureFit({ markdown }),
       });
     } finally {

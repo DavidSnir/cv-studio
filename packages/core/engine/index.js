@@ -211,6 +211,8 @@ export async function waitForSession(client, args, options, { minDropMs = 280_00
 
 export function createOpenCodeEngine({
   client, model = null, transport = 'session', timeoutMs = 5 * 60_000, maxRepairs = 2, logger = null,
+  // An existing session to run every call in. It is not created, restricted or removed here.
+  sessionID: existingSessionID = null,
 } = {}) {
   const meta = { engine: 'opencode', model: formatModel(model), transport };
 
@@ -240,11 +242,15 @@ export function createOpenCodeEngine({
       let ask;
       let repairTurn;
       if (transport === 'session') {
-        dir = await mkdtemp(join(tmpdir(), 'cv-engine-'));
-        const created = await client.session.create({
-          title: 'engine', location: { directory: dir }, permissions: denyAll, ...(model ? { model } : {}),
-        });
-        sessionID = created?.id ?? created?.sessionID;
+        if (existingSessionID) {
+          sessionID = existingSessionID;
+        } else {
+          dir = await mkdtemp(join(tmpdir(), 'cv-engine-'));
+          const created = await client.session.create({
+            title: 'engine', location: { directory: dir }, permissions: denyAll, ...(model ? { model } : {}),
+          });
+          sessionID = created?.id ?? created?.sessionID;
+        }
         if (!sessionID) throw new EngineError('unavailable');
         ask = (text) => {
           turnStart = Date.now();
@@ -270,7 +276,7 @@ export function createOpenCodeEngine({
       });
       throw error;
     } finally {
-      if (sessionID) { try { await client.session.remove({ sessionID }); } catch {} }
+      if (sessionID && !existingSessionID) { try { await client.session.remove({ sessionID }); } catch {} }
       if (dir) await rm(dir, { recursive: true, force: true }).catch(() => {});
     }
   }

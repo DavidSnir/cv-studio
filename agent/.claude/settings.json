@@ -1,5 +1,12 @@
 {
   "permissions": {
+    "allow": [
+      "mcp__cv_studio__memory_snapshot",
+      "mcp__cv_studio__memory_get",
+      "mcp__cv_studio__memory_search",
+      "mcp__cv_studio__memory_evidence",
+      "mcp__cv_studio__cv_fit"
+    ],
     "ask": ["mcp__cv_studio__memory_commit"]
   }
 }
