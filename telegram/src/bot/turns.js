@@ -2,7 +2,7 @@ import { createReadStream } from 'node:fs';
 import { basename } from 'node:path';
 import { InlineKeyboard, InputFile } from 'grammy';
 import { inlineText } from '../format.js';
-import { pathExists, verifyArtifacts, versionPaths } from '../resume.js';
+import { findWritten, pathExists, verifyArtifacts, versionPaths } from '../resume.js';
 import { approvalKeyboard, duration, terminalApplicationStates } from './views.js';
 
 /** One drafting turn at a time: run it, check the two files, export the PDF and ask for approval. */
@@ -53,7 +53,7 @@ export function createTurns({ bot, chatId, config, store, agent, pdfExporter, lo
 
     if (result.text && !alreadySent) await sendLong(result.text).catch((error) => logger.warn?.('Could not relay the agent message.', error));
 
-    const current = store.application(app.id);
+    let current = store.application(app.id);
     if (!current || current.state === 'cancelled') return;
 
     if (result.state !== 'completed') {
@@ -70,8 +70,19 @@ export function createTurns({ bot, chatId, config, store, agent, pdfExporter, lo
     }
 
     if (current.state !== 'drafting') return;
-    const paths = versionPaths(config.agentDir, current.slug, current.version);
-    const verified = await verifyArtifacts({ resume: paths.resume, gaps: paths.gaps, startedAt: kind === 'chat' ? null : Number(result.startedAt) || Date.now() });
+    // The agent names and creates the folder itself, so look for what it wrote during this turn.
+    // A reply in an open chat refers to the folder already recorded, if there is one.
+    const startedMs = Number(result.startedAt) || Date.now();
+    const located = kind === 'chat' && current.slug
+      ? { slug: current.slug, version: current.version }
+      : await findWritten(config.agentDir, kind === 'chat' ? 0 : startedMs);
+    if (located && (located.slug !== current.slug || Number(located.version) !== Number(current.version))) {
+      current = store.updateApplication(current.id, { slug: located.slug, version: located.version });
+    }
+    const paths = located ? versionPaths(config.agentDir, located.slug, located.version) : null;
+    const verified = paths
+      ? await verifyArtifacts({ resume: paths.resume, gaps: paths.gaps, startedAt: kind === 'chat' ? null : startedMs })
+      : { ok: false, missing: ['resume.md', 'gaps.md'] };
     if (!verified.ok) {
       if (result.text) {
         store.updateApplication(current.id, { state: 'awaiting_reply', message: 'The agent has not completed both files. Reply here to continue the same session.' });

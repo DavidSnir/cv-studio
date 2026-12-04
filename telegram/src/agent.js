@@ -1,3 +1,5 @@
+import { waitForSession } from '../../packages/core/engine/index.js';
+
 const vacancyLimit = 60_000;
 
 export const memoryReadTools = ['snapshot', 'get', 'search', 'evidence']
@@ -58,7 +60,7 @@ const rules = [
   'Use the cv-studio-run skill\'s Generate/revise branch.',
   'Read career memory with the memory_snapshot tool (and memory_get, memory_search, memory_evidence); never change memory and never read inventory/.',
   'Before saving resume.md, call the cv_studio_cv_fit tool with the full draft as `markdown`. If `fits` is false, cut at least `overflowLines` lines (lowest-value bullets first, using the per-section sizes) and check again until it fits; never drop required evidence or invent compressed history.',
-  'Save exactly two files in the target directory: resume.md and gaps.md.',
+  'Save exactly two files in the version folder: resume.md and gaps.md. Create the folder yourself; the bot reads it from disk afterwards.',
   'Do not export a PDF; the bot does that after the turn.',
   'Do not save the vacancy, chat, or any extra artifact.',
   'Do not run shell commands, browse, fetch URLs, or spawn subagents.',
@@ -66,11 +68,21 @@ const rules = [
   'If a material question blocks drafting, ask it in chat instead of inventing facts.',
 ].map((line) => `- ${line}`).join('\n');
 
-export function buildDraftPrompt({ company, role, postingUrl, description, requirements, targetDirectory }) {
+// The agent names and creates the version folder itself; the bot finds it afterwards. A job that already
+// has a folder keeps it, and the new version goes next to the old ones.
+export function folderInstruction({ folder = null, latestVersion = 0 } = {}) {
+  if (folder) {
+    const next = Number(latestVersion) + 1;
+    return `Folder: this job already has ${folder}/ (latest version v${Number(latestVersion)}). Create ${folder}/v${next} and save the new resume there.`;
+  }
+  return 'Folder: choose it yourself. Create resumes/<company>-<role>/v1 with lowercase English letters, digits and single hyphens only (at most 60 characters). Translate Hebrew or other non-Latin company and role names to English, for example resumes/acme-devops-engineer/v1. Use a name that does not exist yet; if it does, add -2, -3 and so on.';
+}
+
+export function buildDraftPrompt({ company, role, postingUrl, description, requirements, folder = null, latestVersion = 0 }) {
   return [
     'Draft a job-specific resume for the application below.',
     '',
-    `Target directory: ${targetDirectory}`,
+    folderInstruction({ folder, latestVersion }),
     '',
     'Rules:',
     rules,
@@ -80,7 +92,7 @@ export function buildDraftPrompt({ company, role, postingUrl, description, requi
 }
 
 export function buildRevisionPrompt({
-  company, role, postingUrl, previousDirectory, targetDirectory, changes,
+  company, role, postingUrl, previousDirectory = null, folder = null, latestVersion = 0, changes,
   description = '', requirements = '',
 }) {
   const lines = [
@@ -89,8 +101,8 @@ export function buildRevisionPrompt({
     `Company: ${oneLine(company) || 'unknown'}`,
     `Role: ${oneLine(role) || 'unspecified'}`,
     `Posting URL: ${oneLine(postingUrl) || 'not provided'}`,
-    `Previous version: ${previousDirectory}`,
-    `Target directory: ${targetDirectory}`,
+    ...(previousDirectory ? [`Previous version: ${previousDirectory}`] : []),
+    folderInstruction({ folder, latestVersion }),
     '',
   ];
   if (description || requirements) {
@@ -113,8 +125,9 @@ export function buildRevisionPrompt({
   return lines.join('\n');
 }
 
-export function buildContinuationPrompt({ targetDirectory, reply }) {
-  return `Continue this draft in the same session.\nTarget directory: ${targetDirectory}\n\nUser reply:\n${reply}\n\nRules:\n${rules}`;
+export function buildContinuationPrompt({ folder = null, reply }) {
+  const where = folder ? `Folder: ${folder}` : 'Folder: keep using the folder you already chose.';
+  return `Continue this draft in the same session.\n${where}\n\nUser reply:\n${reply}\n\nRules:\n${rules}`;
 }
 
 export function statusLabel(message) {
@@ -229,7 +242,8 @@ export function createAgentService({
         // Applications reuse sessions, so creation-time selection is not enough.
         if (model) await client.session.switchModel({ sessionID, model }, { signal: requests.signal });
         await client.session.prompt({ sessionID, text }, { signal: requests.signal });
-        await client.session.wait({ sessionID }, { signal: requests.signal });
+        // wait() is one long request that Node drops after 300 s although the turn is still running.
+        await waitForSession(client, { sessionID }, { signal: requests.signal });
         for (let attempt = 0; attempt < 3; attempt += 1) {
           let current = [];
           try { current = await messages(sessionID, requests.signal); } catch (error) {
@@ -292,6 +306,7 @@ export function createAgentService({
         return { state: outcome.kind === 'timeout' ? 'timed_out' : 'interrupted', startedAt };
       }
       if (outcome.kind === 'error') {
+        logger.warn?.('Agent turn failed.', { phase: 'request', error: String(outcome.error?.message || outcome.error).slice(0, 300) });
         await interrupt(sessionID);
         return { state: 'failed', startedAt, error: 'The OpenCode session stopped responding. The turn was interrupted; nothing will be retried automatically.' };
       }

@@ -488,7 +488,7 @@ test('an agent question continues the same session and exports a complete two-tu
       async runTurn(input) {
         turns.push(input);
         const app = h.store.applicationForJob(identity('a'));
-        const directory = join(h.config.agentDir, 'resumes', app.slug, `v${app.version}`);
+        const directory = join(h.config.agentDir, 'resumes', 'agent-chosen-folder', 'v1');
         await mkdir(directory, { recursive: true });
         if (turns.length === 1) {
           await writeFile(join(directory, 'resume.md'), '# Synthetic resume\n');
@@ -514,7 +514,8 @@ test('an agent question continues the same session and exports a complete two-tu
   assert.equal(app.state, 'pdf_ready');
   assert.equal(app.version, 1);
   assert.deepEqual(turns.map((turn) => turn.sessionID), ['draft-session', 'draft-session']);
-  assert.match(turns[1].text, new RegExp(`Target directory: resumes/${app.slug}/v1`));
+  assert.match(turns[1].text, /Folder: keep using the folder you already chose/);
+  assert.equal(app.slug, 'agent-chosen-folder'); // read from disk after the agent created it
   assert.equal(app.pdf_hash, await hashFile(app.pdf_path));
   assert.ok(h.sent().some((text) => text === 'Ready.'));
 });
@@ -528,7 +529,7 @@ test('chat after stop preserves partial files and restarts in a new version', as
     async runTurn({ text, signal }) {
       turns++;
       const app = h.store.applicationForJob(identity('a'));
-      const directory = join(h.config.agentDir, 'resumes', app.slug, `v${app.version}`);
+      const directory = join(h.config.agentDir, 'resumes', 'agent-chosen-folder', 'v1');
       if (turns === 1) {
         await mkdir(directory, { recursive: true });
         await writeFile(join(directory, 'resume.md'), 'partial v1');
@@ -536,7 +537,8 @@ test('chat after stop preserves partial files and restarts in a new version', as
         await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }));
         return { state: 'interrupted', startedAt: Date.now() };
       }
-      assert.match(text, /Target directory: resumes\/[^\n]+\/v2/);
+      // The first folder never got both files, so the redraft asks the agent to choose a folder again.
+      assert.match(text, /Folder: choose it yourself/);
       return { state: 'completed', startedAt: Date.now(), text: 'Please clarify.', messageId: 'v2-question' };
     },
   } });
@@ -544,11 +546,9 @@ test('chat after stop preserves partial files and restarts in a new version', as
   await started.promise;
   await h.update({ text: '/stop' });
   await waitFor(() => h.store.applicationForJob(identity('a'))?.state === 'drafting_failed');
-  const original = h.store.applicationForJob(identity('a'));
   await h.update({ text: 'Try again and keep it concise.' });
   await waitFor(() => h.store.applicationForJob(identity('a'))?.state === 'awaiting_reply');
-  assert.equal(h.store.applicationForJob(identity('a')).version, 2);
-  assert.equal(await readFile(join(h.config.agentDir, 'resumes', original.slug, 'v1', 'resume.md'), 'utf8'), 'partial v1');
+  assert.equal(await readFile(join(h.config.agentDir, 'resumes', 'agent-chosen-folder', 'v1', 'resume.md'), 'utf8'), 'partial v1');
 });
 
 test('duplicate agent message IDs are not relayed twice', async (t) => {
@@ -598,7 +598,7 @@ test('cancel during PDF export cannot revive an abandoned approval', async (t) =
       async createSession() { return { id: 'session-cancel' }; },
       async runTurn() {
         const app = h.store.applicationForJob(identity('a'));
-        const directory = join(h.config.agentDir, 'resumes', app.slug, 'v1');
+        const directory = join(h.config.agentDir, 'resumes', 'agent-chosen-folder', 'v1');
         await mkdir(directory, { recursive: true });
         await writeFile(join(directory, 'resume.md'), '# Synthetic\n');
         await writeFile(join(directory, 'gaps.md'), '# Gaps\n');
@@ -626,7 +626,7 @@ test('/new command starts a draft from pasted requirements without a saved job',
         prompts.push(input.text);
         const apps = h.store.applications();
         const app = apps[0];
-        const directory = join(h.config.agentDir, 'resumes', app.slug, `v${app.version}`);
+        const directory = join(h.config.agentDir, 'resumes', 'robotics-ltd-junior-robotics-engineer', 'v1');
         await mkdir(directory, { recursive: true });
         await writeFile(join(directory, 'resume.md'), '# New resume\n');
         await writeFile(join(directory, 'gaps.md'), '# Gaps\n');
@@ -661,7 +661,7 @@ test('/new command starts a draft from pasted requirements without a saved job',
   assert.match(prompts[0], /Robotics Ltd/);
   assert.match(prompts[0], /Build and program autonomous robots/);
   assert.equal(h.documents().length, 1);
-  assert.ok(h.sent().some((text) => /Drafting v1/.test(text)));
+  assert.ok(h.sent().some((text) => /Drafting for/.test(text)));
 });
 
 test('/new reports nothing to cancel when awaitingNewVacancy is set and /cancel arrives', async (t) => {
@@ -684,7 +684,7 @@ test('/new extracts a posting URL from the pasted requirements when present', as
         prompts.push(input.text);
         const apps = h.store.applications();
         const app = apps[0];
-        const directory = join(h.config.agentDir, 'resumes', app.slug, `v${app.version}`);
+        const directory = join(h.config.agentDir, 'resumes', 'agent-chosen-folder', 'v1');
         await mkdir(directory, { recursive: true });
         await writeFile(join(directory, 'resume.md'), '# Resume\n');
         await writeFile(join(directory, 'gaps.md'), '# Gaps\n');
@@ -717,7 +717,7 @@ test('/new falls back to generic slug when company and role cannot be parsed', a
       async runTurn() {
         const apps = h.store.applications();
         const app = apps[0];
-        const directory = join(h.config.agentDir, 'resumes', app.slug, `v${app.version}`);
+        const directory = join(h.config.agentDir, 'resumes', 'agent-chosen-folder', 'v1');
         await mkdir(directory, { recursive: true });
         await writeFile(join(directory, 'resume.md'), '# Resume\n');
         await writeFile(join(directory, 'gaps.md'), '# Gaps\n');
@@ -737,7 +737,7 @@ test('/new falls back to generic slug when company and role cannot be parsed', a
 
   const app = h.store.applications()[0];
   assert.ok(app.slug.length > 0);
-  assert.ok(h.sent().some((text) => /Drafting v1/.test(text)));
+  assert.ok(h.sent().some((text) => /Drafting for/.test(text)));
 });
 
 test('a profile setup and a /new request carry on after a restart', async (t) => {

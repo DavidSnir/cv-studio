@@ -3,20 +3,15 @@
 // same prompt text OpenCode got, and it works with the same tools (agent/.mcp.json) and skill
 // (agent/.claude/skills/cv-studio-run, a copy of the OpenCode one). The bot verifies the two files as usual.
 import { execFile } from 'node:child_process';
-import { access } from 'node:fs/promises';
-import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { findWritten } from './resume.js';
 
 const run = promisify(execFile);
-
-async function exists(path) {
-  try { await access(path); return true; } catch { return false; }
-}
 
 export function createClaudeFallback({
   agentDir, hc = process.env.HC_BIN || 'hc', herdrApp = process.env.HERDR_APP_BIN || 'herdr-app',
   exec = (file, args, options) => run(file, args, options),
-  timeoutMs = 20 * 60_000, pollMs = 3000, settleMs = 4000, now = () => Date.now(),
+  timeoutMs = 20 * 60_000, pollMs = 3000, settleMs = 4000, now = () => Date.now(), find = findWritten,
   permissionMode = 'acceptEdits', logger = console,
 }) {
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -28,11 +23,9 @@ export function createClaudeFallback({
     try { await call(hc, ['rm', terminal], 10_000); } catch {}
   }
 
-  return async function runTurn({ text, request, onStatus = () => {}, signal }) {
+  return async function runTurn({ text, onStatus = () => {}, signal }) {
     const startedAt = now();
     const name = `cv-claude-${startedAt.toString(36)}`;
-    const target = join(agentDir, request.targetDirectory);
-    const files = [join(target, 'resume.md'), join(target, 'gaps.md')];
     let worker = null;
     try {
       onStatus({ label: 'Switching to Claude', elapsedMs: 0 });
@@ -49,7 +42,8 @@ export function createClaudeFallback({
         if (now() - startedAt > timeoutMs) { await close(worker); return { state: 'timed_out', startedAt }; }
         await sleep(pollMs);
         onStatus({ label: 'Claude is writing the resume', elapsedMs: now() - startedAt });
-        if ((await Promise.all(files.map(exists))).every(Boolean)) {
+        // The agent names the folder itself, so look for any resume folder written since this turn started.
+        if (await find(agentDir, startedAt)) {
           await sleep(settleMs); // let the second file finish being written
           await close(worker);
           return { state: 'completed', startedAt, text: null, messageId: null };

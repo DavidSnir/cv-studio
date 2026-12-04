@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { InlineKeyboard } from 'grammy';
 import { buildContinuationPrompt, buildDraftPrompt, buildRevisionPrompt } from '../agent.js';
 import { htmlToText, inlineText } from '../format.js';
-import { applicationSlug, nextVersion, pathExists, versionPaths } from '../resume.js';
+import { nextVersion, pathExists, versionPaths } from '../resume.js';
 import { applicationLine, terminalApplicationStates } from './views.js';
 
 /** Starting drafts and revisions, and the buttons under a finished PDF. */
@@ -39,19 +39,12 @@ export function createDrafting({ bot, config, store, jobHub, agent, chat, flow, 
         await sendText('A change request is open for this application. Send the changes, or use /cancel and approve the current PDF again.');
         return;
       }
-      let version;
+      // The agent names and creates the resume folder; the record learns it after the turn.
       if (!app) {
-        const slug = applicationSlug({
-          company: job.company,
-          role: job.title,
-          jobIdentity: identity,
-          existing: store.applicationSlugs(),
-        });
-        version = await nextVersion(config.agentDir, slug);
         app = store.createApplication({
           jobIdentity: identity,
-          slug,
-          version,
+          slug: '',
+          version: 1,
           title: inlineText(job.title, 200),
           company: inlineText(job.company, 200),
           jobUrl: job.job_url,
@@ -59,9 +52,7 @@ export function createDrafting({ bot, config, store, jobHub, agent, chat, flow, 
           state: 'drafting',
         });
       } else {
-        version = Math.max(await nextVersion(config.agentDir, app.slug), Number(app.version) + 1);
         app = store.updateApplication(app.id, {
-          version,
           title: inlineText(job.title, 200),
           company: inlineText(job.company, 200),
           job_url: job.job_url,
@@ -77,7 +68,7 @@ export function createDrafting({ bot, config, store, jobHub, agent, chat, flow, 
       let sessionId = app.session_id;
       if (!sessionId) {
         try {
-          const session = await agent.createSession(`CV Studio: ${inlineText(app.company, 80)} — ${inlineText(app.title, 80)} (v${version})`);
+          const session = await agent.createSession(`CV Studio: ${inlineText(app.company, 80)} — ${inlineText(app.title, 80)}`);
           sessionId = session.id;
         } catch (error) {
           store.updateApplication(app.id, { state: 'drafting_failed', message: 'Could not create an OpenCode session.' });
@@ -85,30 +76,31 @@ export function createDrafting({ bot, config, store, jobHub, agent, chat, flow, 
           return;
         }
       }
-      app = store.updateApplication(app.id, { session_id: sessionId, version, state: 'drafting' });
+      app = store.updateApplication(app.id, { session_id: sessionId, state: 'drafting' });
 
-      const targetDirectory = `resumes/${app.slug}/v${version}`;
+      // A job that already has a folder keeps it; the agent adds the next version there.
+      const folder = app.slug ? `resumes/${app.slug}` : null;
       const prompt = buildDraftPrompt({
         company: job.company,
         role: job.title,
         postingUrl: job.job_url,
         description,
         requirements: htmlToText(job.requirements),
-        targetDirectory,
+        folder,
+        latestVersion: folder ? (await nextVersion(config.agentDir, app.slug)) - 1 : 0,
       });
       const request = {
         vacancy: {
           company: job.company, role: job.title, posting_url: job.job_url, job_identity: identity,
           text: [description, htmlToText(job.requirements)].filter(Boolean).join('\n\n'),
         },
-        targetDirectory,
       };
       if (!launchTurn({ app, kind: 'draft', prompt, request })) {
         store.updateApplication(app.id, { state: 'drafting_failed', message: 'Could not start the agent turn.' });
         await sendText('A draft is already running. Wait, or use /stop.');
         return;
       }
-      await sendText(`Drafting v${version} for ${inlineText(app.company, 80)} — ${inlineText(app.title, 80)}.\nTarget: ${targetDirectory}`);
+      await sendText(`Drafting for ${inlineText(app.company, 80)} — ${inlineText(app.title, 80)}.`);
     } finally {
       run.starting = false;
     }
@@ -122,18 +114,11 @@ export function createDrafting({ bot, config, store, jobHub, agent, chat, flow, 
     run.starting = true;
     try {
       const identity = randomBytes(32).toString('hex');
-      const slug = applicationSlug({
-        company,
-        role,
-        jobIdentity: identity,
-        existing: store.applicationSlugs(),
-      });
-      const version = await nextVersion(config.agentDir, slug);
       flow.keepVacancy(identity, description);
       let app = store.createApplication({
         jobIdentity: identity,
-        slug,
-        version,
+        slug: '',
+        version: 1,
         title: inlineText(role || 'resume', 200),
         company: inlineText(company || 'unknown', 200),
         jobUrl: postingUrl || '',
@@ -141,7 +126,7 @@ export function createDrafting({ bot, config, store, jobHub, agent, chat, flow, 
       });
       let sessionId;
       try {
-        const session = await agent.createSession(`CV Studio: ${inlineText(company || 'unknown', 80)} — ${inlineText(role || 'resume', 80)} (v${version})`);
+        const session = await agent.createSession(`CV Studio: ${inlineText(company || 'unknown', 80)} — ${inlineText(role || 'resume', 80)}`);
         sessionId = session.id;
       } catch (error) {
         store.updateApplication(app.id, { state: 'drafting_failed', message: 'Could not create an OpenCode session.' });
@@ -149,25 +134,22 @@ export function createDrafting({ bot, config, store, jobHub, agent, chat, flow, 
         return;
       }
       app = store.updateApplication(app.id, { session_id: sessionId });
-      const targetDirectory = `resumes/${slug}/v${version}`;
       const prompt = buildDraftPrompt({
         company: company || '',
         role: role || '',
         postingUrl: postingUrl || '',
         description,
         requirements: '',
-        targetDirectory,
       });
       const request = {
         vacancy: { company: company || 'unknown company', role: role || 'unspecified role', posting_url: postingUrl || undefined, job_identity: identity, text: description },
-        targetDirectory,
       };
       if (!launchTurn({ app, kind: 'draft', prompt, request })) {
         store.updateApplication(app.id, { state: 'drafting_failed', message: 'Could not start the agent turn.' });
         await sendText('A draft is already running. Wait, or use /stop.');
         return;
       }
-      await sendText(`Drafting v${version} for ${inlineText(company || 'unknown', 80)} — ${inlineText(role || 'resume', 80)}.\nTarget: ${targetDirectory}`);
+      await sendText(`Drafting for ${inlineText(company || 'unknown', 80)} — ${inlineText(role || 'resume', 80)}.`);
     } finally {
       run.starting = false;
     }
@@ -180,17 +162,18 @@ export function createDrafting({ bot, config, store, jobHub, agent, chat, flow, 
     }
     run.starting = true;
     try {
-      const version = Math.max(await nextVersion(config.agentDir, app.slug), Number(app.version) + 1);
-      // A failed draft leaves no files behind, so revise the newest version that actually exists.
-      let previousVersion = Number(app.version);
+      // A failed draft leaves no files behind, so revise the newest version that actually exists. A record
+      // with no folder yet (the agent never finished one) has nothing to revise: it drafts from scratch.
+      const latest = app.slug ? (await nextVersion(config.agentDir, app.slug)) - 1 : 0;
+      let previousVersion = Math.min(Number(app.version), latest);
       while (previousVersion > 0) {
         const paths = versionPaths(config.agentDir, app.slug, previousVersion);
         if (await pathExists(paths.resume) && await pathExists(paths.gaps)) break;
         previousVersion -= 1;
       }
-      const previousDirectory = `resumes/${app.slug}/v${previousVersion || app.version}`;
+      const folder = app.slug ? `resumes/${app.slug}` : null;
+      const previousDirectory = previousVersion ? `${folder}/v${previousVersion}` : null;
       const updated = store.updateApplication(app.id, {
-        version,
         state: 'drafting',
         pdf_path: null,
         pdf_hash: null,
@@ -200,7 +183,7 @@ export function createDrafting({ bot, config, store, jobHub, agent, chat, flow, 
       let sessionId = updated.session_id;
       if (!sessionId) {
         try {
-          const session = await agent.createSession(`CV Studio: ${inlineText(updated.company, 80)} — ${inlineText(updated.title, 80)} (v${version})`);
+          const session = await agent.createSession(`CV Studio: ${inlineText(updated.company, 80)} — ${inlineText(updated.title, 80)}`);
           sessionId = session.id;
           store.updateApplication(updated.id, { session_id: sessionId });
         } catch (error) {
@@ -220,13 +203,13 @@ export function createDrafting({ bot, config, store, jobHub, agent, chat, flow, 
         requirements = htmlToText(job.requirements);
       } catch {}
       if (!description) description = htmlToText(flow.vacancy(updated.job_identity));
-      const targetDirectory = `resumes/${updated.slug}/v${version}`;
       const prompt = buildRevisionPrompt({
         company: updated.company,
         role: updated.title,
         postingUrl: updated.job_url,
         previousDirectory,
-        targetDirectory,
+        folder,
+        latestVersion: latest,
         changes,
         description,
         requirements,
@@ -236,8 +219,7 @@ export function createDrafting({ bot, config, store, jobHub, agent, chat, flow, 
           company: updated.company, role: updated.title, posting_url: updated.job_url || undefined, job_identity: updated.job_identity,
           text: [description, requirements].filter(Boolean).join('\n\n'),
         },
-        targetDirectory,
-        previousDirectory: previousVersion ? previousDirectory : null,
+        previousDirectory,
         changes,
       };
       if (!launchTurn({ app: { ...updated, session_id: sessionId }, kind: 'revision', prompt, request })) {
@@ -245,7 +227,7 @@ export function createDrafting({ bot, config, store, jobHub, agent, chat, flow, 
         await sendText('A draft is already running. Wait, or use /stop.');
         return;
       }
-      await sendText(`Revising as v${version}. Target: ${targetDirectory}`);
+      await sendText('Revising the resume as a new version.');
     } finally {
       run.starting = false;
     }
@@ -264,7 +246,7 @@ export function createDrafting({ bot, config, store, jobHub, agent, chat, flow, 
         return true;
       }
       const current = store.updateApplication(app.id, { state: 'drafting', message: null });
-      const prompt = buildContinuationPrompt({ targetDirectory: `resumes/${app.slug}/v${app.version}`, reply: text });
+      const prompt = buildContinuationPrompt({ folder: app.slug ? `resumes/${app.slug}/v${app.version}` : null, reply: text });
       if (!launchTurn({ app: current, kind: 'chat', prompt })) {
         await ctx.reply('A draft is already running. Wait, or use /stop.');
       }

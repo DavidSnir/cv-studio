@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import {
   applicationSlug, exportPdf, hashFile, nextVersion, pathExists, pdfName,
-  slugify, verifyArtifacts, versionPaths,
+  findWritten, slugify, verifyArtifacts, versionPaths,
 } from '../src/resume.js';
 import { identity, temporaryDirectory } from './helpers.js';
 
@@ -187,4 +187,23 @@ test('exportPdf refuses invalid PDF bytes and does not keep the output', async (
   }), /PDF was not written/);
   await assert.rejects(stat(output), { code: 'ENOENT' });
   assert.equal(await readFile(input, 'utf8'), '# Resume\n');
+});
+
+test('findWritten returns the newest complete version folder the agent wrote since a time', async (t) => {
+  const agentDir = await temporaryDirectory(t);
+  const write = async (slug, version, files) => {
+    const dir = join(agentDir, 'resumes', slug, `v${version}`);
+    await mkdir(dir, { recursive: true });
+    for (const name of files) await writeFile(join(dir, name), 'x');
+  };
+  assert.equal(await findWritten(agentDir, 0), null); // no resumes folder yet
+  await write('partial-role', 1, ['resume.md']); // incomplete: no gaps.md
+  await write('Bad Name', 1, ['resume.md', 'gaps.md']); // not a folder name the agent may choose
+  assert.equal(await findWritten(agentDir, 0), null);
+  await write('acme-devops-engineer', 1, ['resume.md', 'gaps.md']);
+  assert.deepEqual(await findWritten(agentDir, 0), { slug: 'acme-devops-engineer', version: 1 });
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  await write('acme-devops-engineer', 2, ['resume.md', 'gaps.md']);
+  assert.deepEqual(await findWritten(agentDir, 0), { slug: 'acme-devops-engineer', version: 2 });
+  assert.equal(await findWritten(agentDir, Date.now() + 60_000), null); // nothing written that recently
 });

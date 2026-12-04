@@ -89,7 +89,7 @@ The uninstall script stops the task and unregisters it. Stopping the task ends t
 
 ## Drafting and PDF approval
 
-A draft creates `agent/resumes/<slug>/v<N>/resume.md` and `gaps.md` through the `cv-studio-run` workflow. The bot exports `agent/exports/<slug>-v<N>.pdf` with the shared CV Preview CLI and records its SHA-256 hash.
+A draft creates `agent/resumes/<slug>/v<N>/resume.md` and `gaps.md` through the `cv-studio-run` workflow. The agent names and creates the folder itself (English, lowercase, hyphenated, translating Hebrew names); the bot never creates or names it, and reads the folder it wrote from disk after the turn. The bot exports `agent/exports/<slug>-v<N>.pdf` with the shared CV Preview CLI and records its SHA-256 hash.
 
 If a completed agent turn asks for clarification without completing both files, the bot waits for your natural reply in the same session and version. After `/stop`, a timeout, or a failed turn, your next draft or chat retry uses a new version and preserves partial files. The agent deadline includes the initial prompt request, completion wait, and final-message reads; requests are cancelled and the session is interrupted on timeout.
 

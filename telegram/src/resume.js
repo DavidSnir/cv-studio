@@ -63,6 +63,37 @@ export function versionPaths(agentDir, slug, version) {
   };
 }
 
+/**
+ * The agent names and creates the resume folder itself. Finds the newest resumes/<slug>/v<N>/ folder whose
+ * resume.md and gaps.md were written since `since` (ms; 0 = any). Returns { slug, version } or null.
+ */
+export async function findWritten(agentDir, since = 0) {
+  const root = join(agentDir, 'resumes');
+  let slugs;
+  try { slugs = await readdir(root, { withFileTypes: true }); } catch { return null; }
+  let best = null;
+  for (const entry of slugs) {
+    if (!entry.isDirectory() || !/^[a-z0-9][a-z0-9-]*$/.test(entry.name)) continue;
+    let versions;
+    try { versions = await readdir(join(root, entry.name), { withFileTypes: true }); } catch { continue; }
+    for (const dir of versions) {
+      const match = dir.isDirectory() && /^v(\d+)$/.exec(dir.name);
+      if (!match) continue;
+      try {
+        const times = await Promise.all(['resume.md', 'gaps.md'].map(async (name) => {
+          const info = await stat(join(root, entry.name, dir.name, name));
+          if (!info.isFile() || info.size < 1) throw new Error('empty');
+          return info.mtimeMs;
+        }));
+        const newest = Math.max(...times);
+        if (since && newest + 5000 < since) continue;
+        if (!best || newest > best.newest) best = { slug: entry.name, version: Number(match[1]), newest };
+      } catch { /* one of the files is missing */ }
+    }
+  }
+  return best ? { slug: best.slug, version: best.version } : null;
+}
+
 export async function pathExists(path) {
   try { await access(path); return true; } catch { return false; }
 }
