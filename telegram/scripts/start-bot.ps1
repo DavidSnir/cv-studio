@@ -11,6 +11,11 @@ if ((Test-Path -LiteralPath $logPath) -and (Get-Item -LiteralPath $logPath).Leng
 }
 
 Set-Location -LiteralPath $telegramDir
+
+# Node cannot launch npm's opencode.cmd shim, so the client's own "opencode serve" start fails with ENOENT.
+# Putting the real executable's folder on PATH lets the bot start the service itself.
+$opencodeBin = Join-Path $env:APPDATA 'npm\node_modules\@opencode\cli\bin'
+if (Test-Path -LiteralPath (Join-Path $opencodeBin 'opencode.exe')) { $env:PATH = "$opencodeBin;$env:PATH" }
 $node = (Get-Command node -ErrorAction Stop).Source
 "[$(Get-Date -Format o)] Starting CV Studio Telegram with $node" | Out-File -LiteralPath $logPath -Append -Encoding utf8
 
