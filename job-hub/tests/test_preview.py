@@ -420,7 +420,9 @@ def test_real_jobspy_frame_becomes_plain_rows_without_network(monkeypatch):
         def scrape(self, scraper_input):
             assert scraper_input.country_indeed.value == "israel"
             self.warn("synthetic warning")
-            return [JobPost(id="in-1", title="Fictional Engineer", job_url="https://il.indeed.com/x")]
+            return [
+                JobPost(id="in-1", title="Fictional Engineer", job_url="https://il.indeed.com/x")
+            ]
 
     monkeypatch.setitem(jobspy.SCRAPER_MAPPING, jobspy.Site.INDEED, Synthetic)
     seen = []
@@ -435,3 +437,210 @@ def test_real_jobspy_frame_becomes_plain_rows_without_network(monkeypatch):
     assert (job.external_id, job.title) == ("in-1", "Fictional Engineer")
     assert (job.company, job.location, job.employment_type, job.remote_type) == (None,) * 4
     assert (job.description, job.apply_url) == (None, None)
+
+
+def test_output_is_ascii_so_hebrew_postings_survive_a_windows_console(monkeypatch, capsys):
+    import io
+    import sys
+
+    from job_hub import preview
+
+    request = {"operation": "status", "payload": {}}
+    body = io.BytesIO(json.dumps(request).encode())
+    monkeypatch.setattr(sys, "stdin", type("Stdin", (), {"buffer": body})())
+    monkeypatch.setattr(preview.Settings, "from_env", classmethod(lambda cls: None))
+    monkeypatch.setattr(preview, "dispatch", lambda *_: {"title": "Junior מפתח תוכנה"})
+    preview.main()
+    output = capsys.readouterr().out
+    assert output.isascii()
+    assert json.loads(output)["data"]["title"] == "Junior מפתח תוכנה"
+
+
+@pytest.mark.parametrize(
+    ("title", "description", "expected"),
+    [
+        ("Junior Fictional Engineer", "", "Junior"),
+        ("Fictional Intern", "", "Junior"),
+        ("Fictional Engineer", "", None),  # no level word and no experience information
+        ("Fictional Engineer", "We need 4+ years of experience.", None),
+        ("Fictional Engineer", "1-2 years of hands-on experience with Python.", "Junior"),
+        ("Fictional Engineer", "Requires 0-2 years experience", "Junior"),
+        ("Fictional Engineer", "1 to 3 years of experience", "Junior"),
+        ("Fictional Engineer", "3 years of Python experience and 1 year of Docker", None),
+        ("Fictional Engineer", "Founded 30 years ago, we are growing.", None),
+        ("Fictional Engineer", "An entry-level position on our team.", "Junior"),
+        ("Fictional Engineer", "New grads welcome. No prior experience required.", "Junior"),
+        ("Fictional Engineer", "You will mentor junior engineers.", None),
+        ("Fictional Engineer", "ניסיון של 1-2 שנים בפיתוח", "Junior"),
+        ("Fictional Engineer", "דרושים 4 שנות ניסיון", None),
+        ("Fictional Engineer", "ללא ניסיון קודם", "Junior"),
+        ("Senior Fictional Engineer", "entry level, 0-1 years experience", "Senior"),
+        ("Fictional Team Lead", "1 year of experience", "Senior"),
+        ("Junior Fictional Lead", "", None),
+        ("Fictional Engineer III, Labs", "2 years of experience", None),
+        ("Fictional Engineer II", "1 year of experience", None),
+        ("Junior Fictional Engineer II", "", "Junior"),
+    ],
+)
+def test_junior_needs_a_positive_signal(title, description, expected):
+    from job_hub.boards import seniority_of
+
+    assert seniority_of(title, description) == expected
+
+
+@pytest.mark.parametrize(
+    ("description", "label"),
+    [
+        ("3+ years of experience in Python", "3 years"),
+        ("<li>1-2 years of hands-on experience</li>", "1–2 years"),
+        ("<p>2-3 years</p><p>experience in Go</p>", "2–3 years"),
+        ("Two years of relevant experience", "2 years"),
+        ("a year of experience", "1 year"),
+        ("experience: five years", "5 years"),
+        ("3 years of Python experience and 1 year of Docker", "3 years"),
+        ("ניסיון של 1-2 שנים", "1–2 years"),
+        ("3 שנות ניסיון", "3 years"),
+        ("שנתיים ניסיון", "2 years"),
+        ("ניסיון של שנתיים", "2 years"),
+        ("לפחות שלוש שנות ניסיון בפיתוח", "3 years"),
+        ("שנה אחת של ניסיון", "1 year"),
+        ("ניסיון של שנה", "1 year"),
+        ("5+ שנות ניסיון", "5 years"),
+        ("Founded 30 years ago", None),
+        (
+            "What We Are Looking For 3+ years of software engineering and at least 1-2 years of "
+            "hands-on production AI/LLM engineering.",
+            "3 years",
+        ),
+        ("1-3 years of experience in Python", "1–3 years"),
+        ("Minimum 4 years in backend development", "4 years"),
+        ("1-2 years of hands-on Python", "1–2 years"),
+        ("Join us: 5+ years", "5 years"),
+        ("דרוש 3+ שנים בפיתוח", "3 years"),
+        ("לפחות 2 שנים בפיתוח", "2 years"),
+        ("We grew 10 years in a row", None),
+        ("We have a year-end party", None),
+        ("", None),
+    ],
+)
+def test_years_of_experience_in_english_and_hebrew(description, label):
+    from job_hub.boards import experience_label
+
+    assert experience_label(description) == label
+
+
+def test_board_search_reports_the_years_each_posting_asks_for(database, monkeypatch):
+    def scraper(site, keywords, location, results, hours):
+        return [board_row(description="<p>1-2 שנות ניסיון</p>")], False, 0
+
+    monkeypatch.setattr("job_hub.boards.scrape", scraper)
+    payload = {"keywords": "x", "sites": ["indeed"], "search_approved": True}
+    found = dispatch("boards", payload, settings_for(database))
+    assert found["jobs"][0]["experience"] == "1–2 years"
+    assert "experience" not in found["summary"]
+
+
+def test_funnel_counts_which_filter_removes_each_saved_posting(database, monkeypatch):
+    rows = [
+        ("1", "Junior Software Developer", ""),
+        ("2", "Senior Software Engineer", "5 years of experience"),
+        ("3", "Software Engineer III, Fictional Labs", "2 years of experience"),
+        ("4", "Software Engineer", "4+ years of experience"),
+        ("5", "Software Engineer", "A team that builds things."),
+        ("6", "Junior Sales Representative", ""),
+        ("7", "Backend Developer", "1-2 שנות ניסיון"),
+        ("8", "Machine Learning Engineer", "Qualifications: PhD in Computer Science."),
+    ]
+
+    def scraper(site, keywords, location, results, hours):
+        found = [
+            board_row(id=i, title=t, description=d, job_url=f"https://il.indeed.com/viewjob?jk={i}")
+            for i, t, d in rows
+        ]
+        return found, False, 0
+
+    monkeypatch.setattr("job_hub.boards.scrape", scraper)
+    settings = settings_for(database)
+    payload = {"keywords": "x", "sites": ["indeed"], "search_approved": True}
+    searched = dispatch("boards", payload, settings)
+    assert [job["relevant"] for job in searched["jobs"]].count(True) == 3
+
+    result = dispatch("funnel", {"hours": 24}, settings)
+    assert result["total"] == 8
+    assert result["counts"] == {
+        "senior": 1,
+        "graded": 1,
+        "years": 1,
+        "degree": 1,
+        "off_topic": 1,
+        "match": 3,
+    }
+    assert {job["title"] for job in result["samples"]["match"]} == {
+        "Junior Software Developer",
+        "Software Engineer",
+        "Backend Developer",
+    }
+    assert {job["experience"] for job in result["samples"]["match"]} == {None, "1–2 years"}
+    assert dispatch("funnel", {"hours": 0}, settings)["total"] == 8
+    assert dispatch("funnel", {"source": "linkedin"}, settings)["total"] == 0
+
+
+def test_funnel_without_a_database_is_empty_and_rejects_bad_options(tmp_path):
+    settings = Settings(database=tmp_path / "uncreated.sqlite3")
+    empty = dispatch("funnel", {}, settings)
+    assert empty["total"] == 0
+    assert set(empty["counts"].values()) == {0}
+    assert not (tmp_path / "uncreated.sqlite3").exists()
+    for bad in ({"hours": -1}, {"hours": 721}, {"hours": "24"}, {"source": "glassdoor"}, {"x": 1}):
+        with pytest.raises(PreviewError):
+            dispatch("funnel", bad, settings)
+
+
+NESS_LIKE = (
+    "לנס דרוש/ה מנתח/ת מערכות דיגיטל. עבודה בסביבה טכנולוגית מתקדמת. דרישות: ניסיון מעשי "
+    "בפיתוח תוכנה, אפיון מערכות Microservices, תכנון API, מסדי נתונים SQL ו-NoSQL, ענן GCP, "
+    "פתרונות AI ו-LLM, Backend ו-Client."
+)
+
+
+@pytest.mark.parametrize(
+    ("title", "description", "expected"),
+    [
+        ("מנתח/ת מערכות דיגיטל", NESS_LIKE, "match"),  # no level, no years, topic from the text
+        ("מנתח/ת מערכות דיגיטל", "ניהול תהליכי רכש.", "off_topic"),
+        ("Fictional Engineer", "We build things.", "off_topic"),
+        ("Software Engineer", "We build things.", "match"),  # no level stated still passes
+        ("Software Engineer", "4+ years of experience", "years"),
+        ("Software Engineer", "1-2 years of experience", "match"),
+        ("מפתח/ת Full Stack", "", "match"),
+        ("מהנדס/ת תוכנה", "", "match"),
+        ("מפתחת בק אנד", "", "match"),
+        ("דבאופס", "", "match"),
+        ("מהנדס/ת בינה מלאכותית", "", "match"),
+        ("בודק/ת תוכנה", NESS_LIKE, "off_topic"),  # testers are blocked whatever the text says
+        ("SAP Developer", NESS_LIKE, "off_topic"),
+        ("SoC Power Analysis Student", NESS_LIKE, "off_topic"),
+        ("QA Engineer", NESS_LIKE, "off_topic"),
+        ("AI Transformation Leader", "", "senior"),
+        ("מנהל/ת פיתוח תוכנה", "", "senior"),
+        ("Senior Software Engineer", "", "senior"),
+        ("Software Engineer III", "", "graded"),
+        ("Junior Fictional Engineer", "5 years of experience", "off_topic"),  # junior title wins
+        ("Junior Software Developer", "5 years of experience", "match"),
+        ("Junior Fictional Lead", "", "senior"),
+        ("Machine Learning Scientist", "Qualifications: PhD or Master's degree in AI.", "degree"),
+        ("Machine Learning Scientist", "Ph.D. in Computer Science required.", "degree"),
+        ("Machine Learning Scientist", "דרוש דוקטורט בלמידת מכונה.", "degree"),
+        ("Software Engineer", "A PhD is a plus. We build software.", "match"),
+        ("Software Engineer", "Preferred qualifications: Master's degree or PhD.", "match"),
+        ("Software Engineer", "PhD in CS, or equivalent practical experience.", "match"),
+        ("Software Engineer", "דוקטורט הוא יתרון.", "match"),
+        ("Junior Software Developer", "Requires a PhD.", "degree"),
+    ],
+)
+def test_classify_sends_postings_without_a_stated_level_to_the_topic_check(
+    title, description, expected
+):
+    from job_hub.boards import classify
+
+    assert classify(title, description) == expected

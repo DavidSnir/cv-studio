@@ -3,19 +3,15 @@ import { batchJobs } from './digest.js';
 const identityPattern = /^[a-f0-9]{64}$/;
 const juniorSource = String.raw`\b(?:junior|jr|entry[ -]level|graduate|grad|intern|internship|student|trainee)\b|ג'וניור|זוטר`;
 const juniorAnywhere = new RegExp(juniorSource, 'giu');
-const juniorWords = new RegExp(juniorSource, 'iu');
-const seniorWords = /\b(senior|sr|lead|principal|staff|head|director|manager|architect|vp|expert)\b/iu;
-
 /** Indeed Israel returns nothing for queries containing "junior", so the search drops it. */
 export function searchTerm(keyword) {
   const stripped = keyword.replace(juniorAnywhere, ' ').replace(/\s+/g, ' ').trim();
   return stripped || keyword.trim();
 }
 
-/** Junior-looking titles and unlabelled ones stay; titles that name a senior level go. */
-export function keepTitle(title) {
-  const text = String(title || '');
-  return juniorWords.test(text) || !seniorWords.test(text);
+/** Job Hub decides: junior by title or description, and a title on topic (job-hub/src/job_hub/boards.py). */
+export function keepJob(job) {
+  return job?.relevant === true;
 }
 
 export function watchTerms(keywords) {
@@ -54,7 +50,7 @@ export function createWatchService({
         }
         completed += 1;
         for (const job of Array.isArray(result?.jobs) ? result.jobs : []) {
-          if (identityPattern.test(job?.identity) && keepTitle(job.title)) matches.set(job.identity, job);
+          if (identityPattern.test(job?.identity) && keepJob(job)) matches.set(job.identity, job);
         }
       }
 

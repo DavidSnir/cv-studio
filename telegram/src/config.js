@@ -133,7 +133,7 @@ export function loadConfig({ directory = telegramDirectory, environment = readEn
   const country = text(environment, 'JOB_COUNTRY', 'il').trim();
   if (!/^[a-zA-Z]{2}$/.test(country)) problems.push('JOB_COUNTRY must be a two-letter country code such as il.');
 
-  const watchKeywords = text(environment, 'WATCH_KEYWORDS', 'junior software engineer, junior DevOps, junior AI')
+  const watchKeywords = text(environment, 'WATCH_KEYWORDS', 'junior software engineer, junior DevOps, junior AI, מפתח תוכנה, מהנדס תוכנה, דבאופס, בינה מלאכותית')
     .split(',').map((part) => part.trim()).filter(Boolean);
   if (!watchKeywords.length || watchKeywords.length > 10 || watchKeywords.some((part) => part.length > 100)) {
     problems.push('WATCH_KEYWORDS must list 1–10 comma-separated searches of up to 100 characters.');

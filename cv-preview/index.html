@@ -109,8 +109,25 @@
         </div>
       </section>
       <section id="job-search" class="job-search" role="tabpanel" aria-labelledby="job-search-tab" hidden>
-        <div class="js-heading"><div><span class="eyebrow">A CLEARER NEXT STEP</span><h1>Find your next role.</h1><p>Search Comeet through Serper, or Indeed and LinkedIn directly. Read and save the results here.</p></div><span id="job-backend" class="js-badge">Not connected</span></div>
+        <div class="js-heading"><div><span class="eyebrow">A CLEARER NEXT STEP</span><h1>Find your next role.</h1><p>Your saved Indeed postings and the filters that trim them. Comeet, Indeed and LinkedIn search, saved jobs and applications are in the section below.</p></div><span id="job-backend" class="js-badge">Not connected</span></div>
         <p id="job-connection-status" class="js-note" role="status" aria-live="polite">Open this tab to load saved jobs. No paid search runs automatically.</p>
+        <section id="job-funnel" class="jf" aria-labelledby="jf-title">
+          <div class="jf-head">
+            <div><h2 id="jf-title">Indeed funnel</h2><p class="js-note">Every Indeed posting saved here, and the filters that trim it down to roles worth reading. It refreshes every 10 seconds while this tab is open.</p></div>
+            <div class="jf-status"><span id="jf-live" class="jf-live" data-state="paused" role="status">Paused</span><span id="jf-new" class="jf-new" hidden></span><span id="jf-updated" class="js-note"></span></div>
+          </div>
+          <div id="jf-window" class="js-modes jf-window" role="group" aria-label="Time window"></div>
+          <div id="jf-chart" class="jf-chart"></div>
+          <p id="jf-empty" class="js-note jf-empty" hidden>No Indeed postings in this window yet. Run Search boards, or leave the Telegram watch on.</p>
+          <div id="jf-tip" class="jf-tip" role="tooltip" hidden></div>
+          <div id="jf-list" class="jf-list" hidden></div>
+          <details class="jf-details"><summary>Table view</summary>
+            <table id="jf-table"><thead><tr><th scope="col">Step</th><th scope="col">Postings</th><th scope="col">Share of found</th></tr></thead><tbody></tbody></table>
+          </details>
+          <p class="js-note">A posting stays in unless its title is senior or graded, it asks for more than 2 years, or it lists a PhD as a qualification. Postings that state no level or years are kept and go to the topic check: software, DevOps or AI in the title (English or Hebrew), or enough of it in the description. Click a gray or green block to list its postings.</p>
+        </section>
+        <details id="job-config" class="jf-config">
+          <summary><strong>Search settings and saved jobs</strong><span>Comeet search, Indeed and LinkedIn search, saved postings, tracker, applications</span></summary>
         <form id="job-discovery-form" class="js-discovery-form" role="search" aria-label="Discover Comeet jobs">
           <fieldset id="job-discovery-fields">
             <legend class="js-sr-only">Credit-using public job discovery</legend>
@@ -175,6 +192,7 @@
             <div class="ja-actions"><button id="application-check" class="button button-secondary" type="button">Check application status</button><button id="application-close" class="text-button" type="button">Close application</button></div>
           </div>
         </section>
+        </details>
       </section>
       <section id="resume-tracker" class="resume-tracker" role="tabpanel" aria-labelledby="resume-tracker-tab" hidden>
         <div class="rt-heading">

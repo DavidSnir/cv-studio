@@ -38,6 +38,10 @@ function clock() {
 }
 
 test('jobCard keeps posting text on one line and tolerates missing fields', () => {
+  assert.equal(jobCard({ title: 'מנתח/ת', company: 'Ness', relevant: true }), 'מנתח/ת — Ness\nlevel not stated');
+  assert.equal(jobCard({ title: 'Dev', relevant: true, seniority: 'Junior' }), 'Dev\nJunior');
+  assert.equal(jobCard({ title: 'Dev' }), 'Dev');
+  assert.equal(jobCard({ title: 'Dev', company: 'Acme', location: 'Haifa', seniority: 'Junior', experience: '1–2 years' }), 'Dev — Acme\nHaifa · Junior · needs 1–2 years');
   assert.equal(jobCard({ title: 'Dev', company: 'Acme', location: 'Tel Aviv', seniority: 'Junior' }), 'Dev — Acme\nTel Aviv · Junior');
   assert.equal(jobCard({ title: 'Dev' }), 'Dev');
   assert.equal(jobCard({}), 'Untitled role');

@@ -1,5 +1,6 @@
 import DOMPurify from 'dompurify';
 import './job-search.css';
+import { initJobFunnel } from './job-funnel.js';
 import { jobsApi } from './jobs-api.js';
 
 const node = (tag, text, className) => {
@@ -80,6 +81,7 @@ export function initJobSearch() {
   const trackerButton = select('#job-show-tracker');
   const reload = select('#job-reload');
   const searchStatus = select('#job-search-status');
+  const funnel = initJobFunnel();
   let initialized = false;
   let loading = false;
   let configured = false;
@@ -402,7 +404,7 @@ export function initJobSearch() {
       searchStatus.textContent = `${data.jobs.length} extracted jobs are available below and saved in SQLite. ${data.summary.status === 'partial' ? 'The search was partial; review the report.' : 'Search finished.'}`;
     } catch (error) {
       searchStatus.textContent = `${error.message} Previously saved jobs are preserved. Reload saved jobs before retrying; no automatic retry will run.`;
-    } finally { searching = false; buttons(); }
+    } finally { searching = false; buttons(); funnel.refresh(); }
   }
   latestButton.addEventListener('click', showLatest);
   savedButton.addEventListener('click', () => { mode = 'saved'; buttons(); loadSaved(); });

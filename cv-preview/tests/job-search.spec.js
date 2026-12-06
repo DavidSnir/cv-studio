@@ -42,6 +42,8 @@ async function mockJobs(page) {
 }
 async function openJobs(page) {
   await page.getByRole('tab', { name: 'Job search', exact: true }).click();
+  // The funnel leads the tab; the search forms and saved jobs sit in a section that starts folded.
+  await page.locator('#job-config > summary').click();
   await expect(page.locator('#job-results .js-card')).toHaveCount(1);
 }
 
@@ -318,4 +320,113 @@ test('board search sends the chosen sites without a Serper key and reports a blo
   expect(hub.calls.find((call) => call.path === '/boards').body).toEqual({
     keywords: 'Junior DevOps', location: 'Israel', sites: ['indeed', 'linkedin'], results: 15, search_approved: true,
   });
+});
+
+const funnelData = (overrides = {}) => {
+  const counts = { senior: 14, graded: 3, years: 19, degree: 0, off_topic: 6, match: 18, ...overrides };
+  const sample = (title, extra = {}) => ({ identity: 'c'.repeat(64), title, company: 'Fictional Labs', experience: null,
+    job_url: 'https://il.indeed.com/viewjob?jk=fictional', ...extra });
+  return { source: 'indeed', hours: 24, total: Object.values(counts).reduce((a, b) => a + b, 0), newest_seen: '2026-12-02T12:00:00Z', counts, limit: 2,
+    samples: { senior: [sample('Senior Fictional Engineer')], graded: [sample('Fictional Engineer III')],
+      years: [sample('Fictional Developer', { experience: '4 years' })],
+      off_topic: [sample('Junior Fictional Sales')],
+      match: [sample('Junior Fictional Developer', { experience: '1–2 years', junior: true }), sample('מפתח/ת Fictional', { job_url: 'javascript:alert(1)' })] } };
+};
+
+test('the Indeed funnel shows what each filter removes, lists postings, and keeps a table view', async ({ page }) => {
+  const hub = await mockJobs(page);
+  hub.handlers['/funnel'] = (route) => route.fulfill({ json: funnelData() });
+  await page.goto('/');
+  await openJobs(page);
+  await expect(page.locator('#jf-live')).toHaveText('Live');
+  await expect(page.locator('#jf-chart .jf-node')).toHaveCount(9);
+  await expect(page.locator('#jf-chart .jf-count').first()).toHaveText('60');
+  await page.locator('.jf-details summary').click();
+  const rows = page.locator('#jf-table tbody tr');
+  await expect(rows).toHaveCount(7);
+  await expect(rows.nth(0)).toContainText('Found on Indeed');
+  await expect(rows.nth(1)).toContainText('Senior, lead or manager title');
+  await expect(rows.nth(1)).toContainText('14');
+  await expect(rows.nth(4)).toContainText('Requires a PhD');
+  await expect(rows.nth(6)).toContainText('Matches');
+  await expect(rows.nth(6)).toContainText('18');
+  await page.locator('#jf-chart .jf-node[aria-label^="Matches"]').click();
+  await expect(page.locator('#jf-list')).toContainText('Matches · 18');
+  await expect(page.locator('#jf-list')).toContainText('level not stated');
+  await expect(page.locator('#jf-list')).toContainText('asks 1–2 years');
+  await expect(page.locator('#jf-list a')).toHaveCount(1); // the javascript: link is never rendered
+  await page.locator('#jf-chart .jf-node[aria-label^="Asks for more"]').hover();
+  await expect(page.locator('#jf-tip')).toContainText('19');
+  await page.getByRole('button', { name: 'Past 7 days' }).click();
+  await expect.poll(() => hub.calls.some((call) => call.path === '/funnel' && call.url.includes('hours=168'))).toBe(true);
+  await page.getByRole('button', { name: 'All saved' }).click();
+  await expect.poll(() => hub.calls.some((call) => call.url.endsWith('/funnel?hours=0'))).toBe(true);
+});
+
+test('the Indeed funnel updates itself, flags new postings, and stops polling away from the tab', async ({ page }) => {
+  await page.clock.install();
+  const hub = await mockJobs(page);
+  let data = funnelData();
+  hub.handlers['/funnel'] = (route) => route.fulfill({ json: data });
+  await page.goto('/');
+  await openJobs(page);
+  await expect(page.locator('#jf-chart .jf-count').first()).toHaveText('60');
+  data = funnelData({ match: 20, off_topic: 8 });
+  await page.clock.fastForward(11_000);
+  await expect(page.locator('#jf-new')).toHaveText('+4 new');
+  await expect(page.locator('#jf-table tbody tr').first()).toContainText('64');
+  await page.getByRole('tab', { name: 'CV editor', exact: true }).click();
+  await expect(page.locator('#jf-live')).toHaveText('Paused');
+  const polls = hub.calls.filter((call) => call.path === '/funnel').length;
+  await page.clock.fastForward(60_000);
+  expect(hub.calls.filter((call) => call.path === '/funnel').length).toBe(polls);
+});
+
+test('an empty or unavailable funnel says so instead of drawing', async ({ page }) => {
+  const hub = await mockJobs(page);
+  hub.handlers['/funnel'] = (route) => route.fulfill({ json: funnelData({ senior: 0, graded: 0, years: 0, off_topic: 0, match: 0 }) });
+  await page.goto('/');
+  await openJobs(page);
+  await expect(page.locator('#jf-empty')).toBeVisible();
+  hub.handlers['/funnel'] = (route) => route.fulfill({ status: 503, json: { error: 'Job search could not start.' } });
+  await page.getByRole('button', { name: 'Past 7 days' }).click();
+  await expect(page.locator('#jf-live')).toHaveText('Offline');
+});
+
+test('the Indeed funnel treats counts an older or newer backend leaves out as zero, never NaN', async ({ page }) => {
+  const hub = await mockJobs(page);
+  hub.handlers['/funnel'] = (route) => {
+    const data = funnelData();
+    delete data.counts.years;
+    data.counts.unclear = 11; // a stage this page does not know
+    data.counts.off_topic = 'many';
+    route.fulfill({ json: data });
+  };
+  await page.goto('/');
+  await openJobs(page);
+  await expect(page.locator('#jf-live')).toHaveText('Live');
+  await page.locator('.jf-details summary').click();
+  await expect(page.locator('#job-funnel')).not.toContainText('NaN');
+  await expect(page.locator('#jf-table tbody tr').first()).toContainText('35');
+});
+
+test('the funnel leads the tab and the search settings fold below it, storing nothing', async ({ page }) => {
+  const hub = await mockJobs(page);
+  hub.handlers['/funnel'] = (route) => route.fulfill({ json: funnelData() });
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Job search', exact: true }).click();
+  await expect(page.locator('#jf-chart .jf-node').first()).toBeVisible();
+  await expect(page.locator('#job-config')).not.toHaveAttribute('open', '');
+  await expect(page.locator('#job-boards-form')).toBeHidden();
+  await expect(page.locator('#job-discovery-form')).toBeHidden();
+  const funnelBox = await page.locator('#job-funnel').boundingBox();
+  const configBox = await page.locator('#job-config').boundingBox();
+  expect(funnelBox.y + funnelBox.height).toBeLessThanOrEqual(configBox.y + 1);
+  await page.locator('#job-config > summary').click();
+  await expect(page.locator('#job-boards-form')).toBeVisible();
+  await expect(page.locator('#job-discovery-form')).toBeVisible();
+  await expect(page.locator('#job-saved-filters')).toBeVisible();
+  await page.locator('#job-config > summary').click();
+  await expect(page.locator('#job-boards-form')).toBeHidden();
+  expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
 });

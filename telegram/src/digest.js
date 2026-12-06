@@ -5,7 +5,9 @@ export function jobCard(job) {
   const company = inlineText(job.company, 160);
   const location = inlineText(job.location, 160);
   const seniority = inlineText(job.seniority, 80);
-  const details = [location, seniority].filter(Boolean).join(' · ');
+  const experience = inlineText(job.experience, 40);
+  const unstated = job.relevant === true && !seniority && 'level not stated';
+  const details = [location, seniority || unstated, experience && `needs ${experience}`].filter(Boolean).join(' · ');
   return `${company ? `${title} — ${company}` : title}${details ? `\n${details}` : ''}`;
 }
 

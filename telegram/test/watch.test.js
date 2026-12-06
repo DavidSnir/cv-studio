@@ -6,7 +6,7 @@ import test from 'node:test';
 import { loadConfig } from '../src/config.js';
 import { openStore } from '../src/store.js';
 import {
-  createWatchLoop, createWatchService, keepTitle, searchTerm, watchTerms,
+  createWatchLoop, createWatchService, keepJob, searchTerm, watchTerms,
 } from '../src/watch.js';
 import { identity, job } from './helpers.js';
 
@@ -39,7 +39,10 @@ function fakeHub(handler) {
   };
 }
 
-const found = (...jobs) => ({ summary: { sites: [{ site: 'indeed', found: jobs.length, failed: false }] }, jobs });
+const found = (...jobs) => ({
+  summary: { sites: [{ site: 'indeed', found: jobs.length, failed: false }] },
+  jobs: jobs.map((item) => ({ relevant: true, ...item })),
+});
 const blocked = () => ({ summary: { sites: [{ site: 'indeed', found: 0, failed: true }] }, jobs: [] });
 
 function service(store, hub, extra = {}) {
@@ -57,16 +60,14 @@ function service(store, hub, extra = {}) {
   return { watch, sent, notes };
 }
 
-test('the search drops "junior" and the title filter keeps junior-looking and unlabelled roles', () => {
+test('the search drops "junior" and only postings Job Hub marks relevant are kept', () => {
   assert.equal(searchTerm('junior software engineer'), 'software engineer');
   assert.equal(searchTerm('Junior DevOps'), 'DevOps');
   assert.equal(searchTerm('junior'), 'junior');
   assert.deepEqual(watchTerms(['junior DevOps', 'DevOps junior', 'entry level DevOps']), ['DevOps']);
-  for (const title of ['Junior DevOps Engineer', 'Software Engineer', 'Graduate Developer', "ג'וניור מפתח", 'Data Engineer']) {
-    assert.equal(keepTitle(title), true, title);
-  }
-  for (const title of ['Senior Software Engineer', 'Engineering Manager', 'Staff DevOps Engineer', 'Software Architect']) {
-    assert.equal(keepTitle(title), false, title);
+  assert.equal(keepJob({ relevant: true }), true);
+  for (const value of [{ relevant: false }, {}, null, undefined, { relevant: 'yes' }]) {
+    assert.equal(keepJob(value), false);
   }
 });
 
@@ -79,7 +80,8 @@ test('the first check only records what exists, then new matching postings are s
     return found(
       job(oldJob, { title: 'Software Engineer' }),
       job(newJob, { title: 'Junior Software Engineer' }),
-      job(seniorJob, { title: 'Senior Software Engineer' }),
+      job(seniorJob, { title: 'Senior Software Engineer', seniority: 'Senior', relevant: false }),
+      job(identity('e'), { title: 'Software Engineer', seniority: null, relevant: false }),
     );
   });
   const { watch, sent, notes } = service(store, hub);
@@ -196,7 +198,7 @@ test('watch settings load with safe defaults and reject bad values', () => {
   const defaults = loadConfig({ environment: base }).watch;
   assert.equal(defaults.enabled, true);
   assert.equal(loadConfig({ environment: { ...base, WATCH_ENABLED: 'false' } }).watch.enabled, false);
-  assert.deepEqual(defaults.keywords, ['junior software engineer', 'junior DevOps', 'junior AI']);
+  assert.deepEqual(defaults.keywords, ['junior software engineer', 'junior DevOps', 'junior AI', 'מפתח תוכנה', 'מהנדס תוכנה', 'דבאופס', 'בינה מלאכותית']);
   assert.deepEqual([defaults.intervalMinutes, defaults.hours, defaults.results, defaults.sites], [10, 24, 25, ['indeed']]);
   const custom = loadConfig({ environment: { ...base, WATCH_ENABLED: 'yes', WATCH_KEYWORDS: 'a, b ,,c', WATCH_INTERVAL_MINUTES: '15' } }).watch;
   assert.deepEqual([custom.enabled, custom.keywords, custom.intervalMinutes], [true, ['a', 'b', 'c'], 15]);

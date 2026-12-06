@@ -213,3 +213,16 @@ test('board searches need approval, reject other options, and run as the boards 
   assert.equal((await post({ ...body, search_approved: true }, {}, '/boards')).status, 202);
   assert.equal((await finishedSearch()).data.operation, 'boards');
 });
+
+test('the funnel is a read-only GET that passes only hours and source', async () => {
+  const before = calls.length;
+  const answer = await request('/funnel?hours=24');
+  assert.equal(answer.status, 200);
+  assert.deepEqual(calls.at(-1), { operation: 'funnel', payload: { hours: 24 } });
+  assert.equal((await request('/funnel?hours=0&source=indeed')).status, 200);
+  assert.equal(calls.length, before + 2);
+  assert.equal((await request('/funnel?proxies=x')).status, 400);
+  assert.equal((await request('/funnel?hours=1&hours=2')).status, 400);
+  assert.equal((await request('/funnel', { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: '{}' })).status, 404);
+  assert.equal(calls.length, before + 2);
+});

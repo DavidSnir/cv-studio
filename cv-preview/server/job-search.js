@@ -151,6 +151,13 @@ export function createJobSearchLibrary(directory, { run = createJobSearchRunner(
         if (route === '/status' && !url.search) operation = 'status';
         else if (route === '/tracker' && !url.search) operation = 'tracker';
         else if (route === '/run' && !url.search) operation = 'run';
+        else if (route === '/funnel') {
+          const allowed = new Set(['hours', 'source']);
+          if ([...url.searchParams.keys()].some((key) => !allowed.has(key)) || [...allowed].some((key) => url.searchParams.getAll(key).length > 1)) throw fail(400, 'filter', 'Unsupported funnel option.');
+          payload = Object.fromEntries(url.searchParams);
+          if ('hours' in payload) payload.hours = Number(payload.hours);
+          operation = 'funnel';
+        }
         else if (route === '/saved') {
           const allowed = new Set(['query', 'company', 'location', 'seniority', 'sort', 'page', 'source']);
           if ([...url.searchParams.keys()].some((key) => !allowed.has(key)) || [...allowed].some((key) => url.searchParams.getAll(key).length > 1)) throw fail(400, 'filter', 'Unsupported saved-job filter.');

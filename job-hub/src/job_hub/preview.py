@@ -7,7 +7,15 @@ import sys
 from contextlib import closing
 from datetime import date
 
-from job_hub.boards import DEFAULT_RESULTS, MAX_HOURS, MAX_RESULTS, SITES, search_boards
+from job_hub.boards import (
+    DEFAULT_RESULTS,
+    FUNNEL_STAGES,
+    MAX_HOURS,
+    MAX_RESULTS,
+    SITES,
+    funnel,
+    search_boards,
+)
 from job_hub.config import Settings
 from job_hub.database import TRACK_STATUSES, Database
 from job_hub.models import DiscoveryError
@@ -28,6 +36,7 @@ def validate(operation, payload):
     allowed = {
         "status": set(),
         "progress": set(),
+        "funnel": {"source", "hours"},
         "applications": set(),
         "saved": {"query", "company", "location", "seniority", "sort", "page", "source"},
         "detail": {"identity"},
@@ -74,8 +83,10 @@ def validate(operation, payload):
         if not isinstance(company, str) or len(company.strip()) > 200:
             message = "Use a company name of up to 200 characters."
             raise PreviewError(400, "invalid_company", message)
-    if operation == "untrack" and "event_id" in payload and (
-        type(payload["event_id"]) is not int or payload["event_id"] < 1
+    if (
+        operation == "untrack"
+        and "event_id" in payload
+        and (type(payload["event_id"]) is not int or payload["event_id"] < 1)
     ):
         raise PreviewError(400, "invalid_event", "Select a tracker entry.")
     if operation == "remove" and payload.get("removal_approved") is not True:
@@ -93,6 +104,12 @@ def validate(operation, payload):
             raise PreviewError(400, "invalid_filter", "Choose an available filter or sort order.")
         if type(payload.get("page", 1)) is not int or not 1 <= payload.get("page", 1) <= 100_000:
             raise PreviewError(400, "invalid_page", "Choose a valid saved-results page.")
+    if operation == "funnel":
+        if payload.get("source", "indeed") not in SITES:
+            raise PreviewError(400, "invalid_sites", "Choose Indeed or LinkedIn.")
+        hours = payload.get("hours", 24)
+        if type(hours) is not int or not 0 <= hours <= MAX_HOURS:
+            raise PreviewError(400, "invalid_hours", f"Choose 0–{MAX_HOURS} hours.")
     if operation == "boards":
         if payload.get("search_approved") is not True:
             raise PreviewError(400, "approval_required", "Approve this public search first.")
@@ -179,6 +196,21 @@ def dispatch(operation, payload, settings):
             return database.progress()
     if operation == "applications":
         return applications(settings)
+    if operation == "funnel":
+        source, hours = payload.get("source", "indeed"), payload.get("hours", 24)
+        if not settings.database.exists():
+            empty = dict.fromkeys(FUNNEL_STAGES, 0)
+            return {
+                "source": source,
+                "hours": hours,
+                "total": 0,
+                "newest_seen": None,
+                "counts": empty,
+                "samples": {stage: [] for stage in FUNNEL_STAGES},
+                "limit": 2,
+            }
+        with closing(Database(settings.database)) as database:
+            return funnel(database, source, hours)
     if operation == "search" and not settings.api_key:
         raise PreviewError(
             503, "key_missing", "Set SERPER_API_KEY locally in job-hub/.env, then retry."
@@ -222,10 +254,19 @@ def dispatch(operation, payload, settings):
                 hours=payload.get("hours"),
             )
             jobs = []
+            experience = result.pop("experience")
+            relevant = result.pop("relevant")
             for key in result.pop("identities"):
                 row = database.jobs(identity=key, include_content=False)[0]
                 available = bool(row["description_available"])
-                jobs.append({**listing(row), "description_available": available})
+                jobs.append(
+                    {
+                        **listing(row),
+                        "description_available": available,
+                        "experience": experience.get(key),
+                        "relevant": relevant.get(key, False),
+                    }
+                )
             return {**result, "jobs": jobs}
         if operation == "remove":
             rows = database.jobs(identity=payload["identity"], include_content=False)
@@ -345,7 +386,8 @@ def main():
             "code": "search_failed",
             "error": "Search ended without a final report. Reload saved jobs before retrying.",
         }
-    print(json.dumps(result, ensure_ascii=False))
+    # ASCII-only: a Windows console encoding such as cp1252 cannot print Hebrew postings.
+    print(json.dumps(result))
 
 
 if __name__ == "__main__":
