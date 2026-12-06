@@ -10,7 +10,7 @@ from job_hub.studio import StudioTracker
 
 JOB_FIELDS = tuple(field.name for field in fields(Job))
 APPLICATION_ID = 0x434A4801
-TRACK_STATUSES = ("interested", "applied", "interview", "offer", "rejected", "withdrawn")
+TRACK_STATUSES = ("created", "interested", "applied", "interview", "offer", "rejected", "withdrawn")
 
 
 def timestamp():

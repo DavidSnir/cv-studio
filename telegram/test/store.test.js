@@ -213,7 +213,7 @@ test('applications are copied to the studio database only when it exists', (t) =
   withStudio(studioPath, () => {});
   store.updateApplication(app.id, { state: 'submitted' });
   const events = withStudio(studioPath, (studio) => studio.events(studio.listApplications()[0].id));
-  assert.deepEqual(events.map((e) => e.status).sort(), ['applied', 'submitted']);
+  assert.deepEqual(events.map((e) => e.status).sort(), ['applied', 'created', 'submitted']);
   writeFileSync(studioPath, 'not a database');
   assert.equal(store.updateApplication(app.id, { state: 'cancelled' }).state, 'cancelled');
   assert.equal(warnings.length, 1);

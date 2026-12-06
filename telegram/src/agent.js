@@ -61,6 +61,7 @@ const rules = [
   'Read career memory with the memory_snapshot tool (and memory_get, memory_search, memory_evidence); never change memory and never read inventory/.',
   'Before saving resume.md, call the cv_studio_cv_fit tool with the full draft as `markdown`. If `fits` is false, cut at least `overflowLines` lines (lowest-value bullets first, using the per-section sizes) and check again until it fits; never drop required evidence or invent compressed history.',
   'Save exactly two files in the version folder: resume.md and gaps.md. Create the folder yourself; the bot reads it from disk afterwards.',
+  'Start gaps.md with a front matter block of exactly two lines between --- markers: company: "<name>" and role: "<title>", each a JSON string in English (use the real company and role from the vacancy; leave a value empty only if the vacancy truly gives none).',
   'Do not export a PDF; the bot does that after the turn.',
   'Do not save the vacancy, chat, or any extra artifact.',
   'Do not run shell commands, browse, fetch URLs, or spawn subagents.',

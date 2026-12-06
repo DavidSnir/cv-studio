@@ -1,6 +1,7 @@
 import { createReadStream } from 'node:fs';
 import { basename } from 'node:path';
 import { InlineKeyboard, InputFile } from 'grammy';
+import { frontMatter } from '../../../packages/core/apps/index.js';
 import { inlineText } from '../format.js';
 import { findWritten, pathExists, verifyArtifacts, versionPaths } from '../resume.js';
 import { approvalKeyboard, duration, terminalApplicationStates } from './views.js';
@@ -109,6 +110,13 @@ export function createTurns({ bot, chatId, config, store, agent, pdfExporter, lo
       await sendText(message).catch(() => {});
       return;
     }
+    // The agent reads the real company and role from the vacancy; replace the stand-ins a direct draft started with.
+    const named = frontMatter(paths.gaps);
+    const stand = (value) => !value || /^(unknown( company)?|unspecified role|resume)$/i.test(String(value).trim());
+    const names = {};
+    if (stand(current.company) && !stand(named.company)) names.company = inlineText(named.company, 200);
+    if (stand(current.title) && !stand(named.role)) names.title = inlineText(named.role, 200);
+    if (Object.keys(names).length) current = store.updateApplication(current.id, names);
     const latest = store.application(current.id);
     if (placeholder.controller.signal.aborted) {
       if (latest?.state === 'drafting') store.updateApplication(current.id, { state: 'drafting_failed', message: 'Stopped during PDF export. Files were kept; the next attempt uses a new version.' });

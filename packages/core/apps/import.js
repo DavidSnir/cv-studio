@@ -91,7 +91,7 @@ export function importAttempts(studio, directory) {
 const titleCase = (slug) => slug.split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 
 // company and role from the pipeline's front matter; older reports have none.
-function frontMatter(file) {
+export function frontMatter(file) {
   const values = {};
   if (!fs.existsSync(file)) return values;
   const text = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');

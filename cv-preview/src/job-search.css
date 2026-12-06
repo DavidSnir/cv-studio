@@ -65,6 +65,7 @@ body[data-workspace="jobs"] .app-footer { display: none; }
 @media print { .job-search { display: none !important; } }
 
 .js-status { display: inline-block; margin: 6px 0 2px; padding: 3px 9px; border-radius: 999px; font-size: 11px; text-transform: capitalize; background: #ecefe7; color: var(--muted); }
+.js-status-created { background: #ece9f5; color: #55497f; }
 .js-status-applied { background: #e3edf7; color: #2f5d8a; }
 .js-status-interview { background: #f4ecd2; color: #7b6420; }
 .js-status-offer { background: #dcefe3; color: #25704a; }

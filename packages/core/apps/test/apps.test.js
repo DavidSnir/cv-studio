@@ -61,7 +61,7 @@ test('the three stores merge into one application, and importing twice changes n
   const first = studio.counts();
   load();
   assert.deepEqual(studio.counts(), first);
-  assert.deepEqual(first, { jobs: 1, applications: 1, resume_versions: 1, application_events: 3, submission_attempts: 1 });
+  assert.deepEqual(first, { jobs: 1, applications: 1, resume_versions: 1, application_events: 4, submission_attempts: 1 });
   const [application] = studio.listApplications();
   assert.equal(application.slug, 'acme-dev');
   assert.equal(application.version, 2);
@@ -121,11 +121,11 @@ test('Telegram rows are recorded once per state change, and a submission counts 
   const row = { job_identity: 'b'.repeat(64), slug: 's', title: 'Dev', company: 'Acme', state: 'drafting', created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z', version: 1 };
   const id = recordTelegramApplication(studio, row);
   recordTelegramApplication(studio, { ...row, updated_at: '2026-01-02T00:00:00.000Z' });
-  assert.equal(studio.events(id).length, 1);
+  assert.equal(studio.events(id).length, 2); // created + drafting
   const done = { ...row, state: 'submitted', updated_at: '2026-01-03T10:00:00.000Z' };
   recordTelegramApplication(studio, done);
   recordTelegramApplication(studio, { ...done, updated_at: '2026-01-04T10:00:00.000Z' });
-  assert.deepEqual(studio.events(id).map((e) => e.status).sort(), ['applied', 'drafting', 'submitted']);
+  assert.deepEqual(studio.events(id).map((e) => e.status).sort(), ['applied', 'created', 'drafting', 'submitted']);
 });
 
 test('the same folder name for two different jobs stays two applications', (t) => {
@@ -147,4 +147,17 @@ test('repeated same-day tracker entries import with the last one current', (t) =
   const studio = open(dir);
   importJobHub(studio, path.join(dir, 'jobs.sqlite3'));
   assert.equal(studio.listApplications()[0].status, 'rejected');
+});
+
+test('a real company replaces the "unknown" a direct draft started with, never the reverse', (t) => {
+  const studio = open(temp(t));
+  const row = { job_identity: 'c'.repeat(64), slug: '', title: 'resume', company: 'unknown', state: 'drafting', created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z', version: 1 };
+  const id = recordTelegramApplication(studio, row);
+  recordTelegramApplication(studio, { ...row, slug: 'abra-dev', title: 'Dev', company: 'Abra' });
+  let app = studio.listApplications().find((a) => a.id === id);
+  assert.equal(app.company, 'Abra');
+  assert.equal(app.role, 'Dev');
+  recordTelegramApplication(studio, { ...row, slug: 'abra-dev', title: 'Dev', company: 'unknown' });
+  app = studio.listApplications().find((a) => a.id === id);
+  assert.equal(app.company, 'Abra');
 });

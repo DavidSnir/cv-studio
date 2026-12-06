@@ -125,7 +125,7 @@ export function initJobSearch() {
     }
   }
   function nextStatus(status) {
-    const order = ['interested', 'applied', 'interview', 'offer'];
+    const order = ['created', 'interested', 'applied', 'interview', 'offer'];
     const index = order.indexOf(status);
     return index >= 0 && index < order.length - 1 ? order[index + 1] : status;
   }

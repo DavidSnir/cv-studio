@@ -122,6 +122,17 @@ export async function stop(service, timeout = 25_000) {
   }
 }
 
+// Node cannot launch npm's opencode.cmd shim, so the bot's own "opencode serve" start fails with ENOENT.
+// The real executable's folder on PATH lets it start OpenCode itself (same fix as telegram/scripts/start-bot.ps1).
+export function putOpenCodeOnPath(env = process.env) {
+  if (!env.APPDATA) return false;
+  const bin = join(env.APPDATA, 'npm', 'node_modules', '@opencode', 'cli', 'bin');
+  if (!existsSync(join(bin, 'opencode.exe'))) return false;
+  const key = Object.keys(env).find((name) => name.toLowerCase() === 'path') ?? 'PATH';
+  env[key] = `${bin};${env[key] ?? ''}`;
+  return true;
+}
+
 async function worker(service) {
   const token = randomBytes(32).toString('hex');
   let phase = 'starting';
@@ -158,6 +169,7 @@ async function worker(service) {
   });
   process.on('message', (message) => { if (message === 'stop') shutdown(); });
   console.log(`\n[${new Date().toISOString()}] Starting ${service.name}.`);
+  if (service.name === 'telegram') putOpenCodeOnPath();
   await import(pathToFileURL(service.entry).href);
   if (process.exitCode) process.exit(process.exitCode);
   phase = 'running';

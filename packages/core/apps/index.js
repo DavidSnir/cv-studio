@@ -15,7 +15,7 @@ export function resolveStudioPath(env = process.env) {
 
 // Numbered migrations; PRAGMA user_version holds how many have run. Never edit one that shipped.
 // Job Hub (Python) writes the same schema and refuses any other user_version: change both together.
-const MIGRATIONS = ['001.sql'].map((name) => fs.readFileSync(path.join(HERE, 'migrations', name), 'utf8'));
+const MIGRATIONS = ['001.sql', '002.sql'].map((name) => fs.readFileSync(path.join(HERE, 'migrations', name), 'utf8'));
 
 /** Apps switch to the studio database only once the migration has created it. */
 export const studioExists = (filePath) => Boolean(filePath) && fs.existsSync(filePath);
@@ -67,13 +67,16 @@ export function openStudio({ path: filePath = resolveStudioPath(), now = () => n
 
   function upsertJob({ identity, source = null, company = null, title, url = null, apply_url = null, first_seen = null, last_seen = null }) {
     run(`INSERT INTO jobs VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(identity) DO UPDATE SET
-      source=coalesce(excluded.source, source), company=coalesce(excluded.company, company), title=excluded.title,
+      source=coalesce(excluded.source, source), company=CASE WHEN excluded.company IS NULL OR lower(trim(excluded.company)) IN ('','unknown','unknown company') THEN coalesce(company, excluded.company) ELSE excluded.company END, title=excluded.title,
       url=coalesce(excluded.url, url), apply_url=coalesce(excluded.apply_url, apply_url),
       first_seen=coalesce(first_seen, excluded.first_seen), last_seen=coalesce(excluded.last_seen, last_seen)`,
     identity, source, company, title, url, apply_url, first_seen, last_seen);
   }
 
   const findJobByUrl = (url) => get('SELECT * FROM jobs WHERE url=?', url) ?? null;
+
+  /** Stand-ins the bot and importers write when the real name is not known yet. */
+  const missing = (value) => !value || /^(unknown( company)?|unspecified role|resume)$/i.test(String(value).trim());
 
   /** One application per job; an existing row only gains a job identity or slug it was missing. */
   function ensureApplication({ job_identity = null, slug = null, company = null, role, created_at = stamp() }) {
@@ -84,6 +87,9 @@ export function openStudio({ path: filePath = resolveStudioPath(), now = () => n
     if (found) {
       if (slug && !found.slug && !slugged) run('UPDATE applications SET slug=? WHERE id=?', slug, found.id);
       if (job_identity && !found.job_identity) run('UPDATE applications SET job_identity=? WHERE id=?', job_identity, found.id);
+      // A real company or role replaces a stand-in, never the other way round.
+      if (missing(found.company) && !missing(company)) run('UPDATE applications SET company=? WHERE id=?', company, found.id);
+      if (missing(found.role) && !missing(role)) run('UPDATE applications SET role=? WHERE id=?', role, found.id);
       return found.id;
     }
     return Number(run('INSERT INTO applications(job_identity,slug,company,role,created_at) VALUES(?,?,?,?,?)',
@@ -132,7 +138,7 @@ export function openStudio({ path: filePath = resolveStudioPath(), now = () => n
   /** Applications with their newest status and version. */
   function listApplications() {
     return all(`SELECT a.*,
-      (SELECT status FROM application_events e WHERE e.application_id=a.id ORDER BY at DESC, e.id DESC LIMIT 1) AS status,
+      (SELECT status FROM application_events e WHERE e.application_id=a.id ORDER BY e.status='created', at DESC, e.id DESC LIMIT 1) AS status,
       (SELECT max(version) FROM resume_versions v WHERE v.application_id=a.id) AS version
       FROM applications a ORDER BY a.created_at DESC, a.id DESC`);
   }

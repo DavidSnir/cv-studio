@@ -11,7 +11,7 @@ from job_hub.database import Database
 from job_hub.models import DiscoveryError, Job
 from job_hub.preview import dispatch
 
-SCHEMA = Path(__file__).parents[2] / "packages" / "core" / "apps" / "migrations" / "001.sql"
+MIGRATIONS = Path(__file__).parents[2] / "packages" / "core" / "apps" / "migrations"
 URL = "https://www.comeet.com/jobs/Fictional/AA.123/junior-devops/BB.456"
 
 
@@ -19,8 +19,9 @@ URL = "https://www.comeet.com/jobs/Fictional/AA.123/junior-devops/BB.456"
 def studio(tmp_path):
     path = tmp_path / "studio.sqlite3"
     with closing(sqlite3.connect(path)) as connection:
-        connection.executescript(SCHEMA.read_text(encoding="utf-8"))
-        connection.execute("PRAGMA user_version=1")
+        for name in ("001.sql", "002.sql"):
+            connection.executescript((MIGRATIONS / name).read_text(encoding="utf-8"))
+        connection.execute("PRAGMA user_version=2")
     return path
 
 
@@ -44,7 +45,7 @@ def test_tracker_is_kept_in_the_studio_database(tmp_path, studio):
         "interview", "2026-01-09", "Old Title",
     )
     assert [(e["status"], e["note"]) for e in item["events"]] == [
-        ("applied", "again"), ("interview", None),
+        ("applied", "again"), ("interview", None), ("created", None),
     ]
     assert rows(tmp_path / "jobs.sqlite3", "SELECT count(*) FROM tracking_events") == [(0,)]
     for status in ("rejected", "interview"):
@@ -62,7 +63,8 @@ def test_tracker_is_kept_in_the_studio_database(tmp_path, studio):
 
     after = dispatch("untrack", {"identity": key, "event_id": item["events"][1]["id"]}, settings)
     assert after["items"][0]["status"] == "applied"
-    assert dispatch("untrack", {"identity": key}, settings)["items"] == []
+    left = dispatch("untrack", {"identity": key}, settings)["items"]
+    assert [(i["status"], len(i["events"])) for i in left] == [("created", 1)]
     assert rows(studio, "SELECT count(*) FROM applications") == [(1,)]
 
 
@@ -74,11 +76,13 @@ def test_other_events_are_neither_shown_nor_removed(tmp_path, studio):
         )
         connection.execute(
             "INSERT INTO application_events(id,application_id,status,at,source) "
-            "VALUES(1,1,'pdf_ready','2026-01-01T00:00:00Z','telegram')"
+            "VALUES(99,1,'pdf_ready','2026-01-01T00:00:00Z','telegram')"
         )
     with closing(Database(tmp_path / "jobs.sqlite3", studio=studio)) as database:
-        assert database.tracker() == []
-        assert not database.remove_event(1)
+        (item,) = database.tracker()
+        assert [e["status"] for e in item["events"]] == ["created"]
+        assert not database.remove_event(99)
+        assert not database.remove_event(item["events"][0]["id"])
         assert not database.untrack("j")
 
 
@@ -88,6 +92,6 @@ def test_missing_studio_file_keeps_the_old_tracker_and_unknown_version_is_refuse
         assert database.studio is None
     assert not missing.exists()
     with closing(sqlite3.connect(missing)) as connection:
-        connection.execute("PRAGMA user_version=2")
+        connection.execute("PRAGMA user_version=3")
     with pytest.raises(DiscoveryError):
         Database(tmp_path / "jobs.sqlite3", studio=missing)

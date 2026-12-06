@@ -315,7 +315,7 @@ test('with a migrated database an attempt blocks from either the file or the row
   await store.save({ ...record, state: 'submitted' });
   assert.equal((await store.find(key)).state, 'submitted');
   const events = withStudio(studioPath, (studio) => studio.events(studio.listApplications()[0].id));
-  assert.deepEqual(events.map((e) => [e.status, e.at]), [['applied', '2026-01-02']]);
+  assert.deepEqual(events.filter((e) => e.status !== 'created').map((e) => [e.status, e.at]), [['applied', '2026-01-02']]);
 
   const late = { ...record, key: 'b'.repeat(64) };
   await store.save(late);

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from job_hub.models import DiscoveryError
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 def timestamp():
@@ -75,7 +75,7 @@ class StudioTracker:
         """Removes the tracker history only; the application and its resume versions remain."""
         with self.connection:
             cursor = self.connection.execute(
-                f"DELETE FROM application_events WHERE application_id=? AND {self.in_statuses}",
+                f"DELETE FROM application_events WHERE application_id=? AND {self.in_statuses} AND status!='created'",
                 (self._application(identity), *self.statuses),
             )
         return cursor.rowcount > 0
@@ -83,7 +83,7 @@ class StudioTracker:
     def remove_event(self, event_id):
         with self.connection:
             cursor = self.connection.execute(
-                f"DELETE FROM application_events WHERE id=? AND {self.in_statuses}",
+                f"DELETE FROM application_events WHERE id=? AND {self.in_statuses} AND status!='created'",
                 (event_id, *self.statuses),
             )
         return cursor.rowcount == 1
@@ -117,7 +117,9 @@ class StudioTracker:
                 {"id": row["id"], "status": row["status"], "event_date": row["at"][:10],
                  "note": row["note"]}
             )
-            item["status"], item["status_date"] = row["status"], row["at"][:10]
+            # "created" is only the current status until something else is logged, even a backdated entry.
+            if row["status"] != "created" or "status" not in item:
+                item["status"], item["status_date"] = row["status"], row["at"][:10]
         return sorted(
             items.values(),
             key=lambda item: (item["status_date"], item["created_at"]),

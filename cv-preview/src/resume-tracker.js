@@ -180,51 +180,44 @@ export function initResumeTracker() {
 
     const tdSave = document.createElement('td');
     tdSave.className = 'rt-save-cell';
-    const saveBtn = document.createElement('button');
-    saveBtn.type = 'button';
-    saveBtn.className = 'button button-secondary rt-save-btn';
-    saveBtn.textContent = 'Log';
-    saveBtn.disabled = true;
     const msg = document.createElement('span');
     msg.className = 'rt-msg';
     msg.setAttribute('role', 'status');
-    tdSave.append(saveBtn, msg);
+    tdSave.append(msg);
 
-    sel.addEventListener('change', () => { saveBtn.disabled = !sel.value; });
-
-    saveBtn.addEventListener('click', async () => {
-      if (!sel.value) return;
-      saveBtn.disabled = true;
+    // Choosing a status logs it straight away with the date and note shown in the row.
+    sel.addEventListener('change', async () => {
+      const status = sel.value;
+      if (!status) return;
+      sel.disabled = true;
       msg.textContent = '…';
       try {
         await jobsApi('/track', {
           identity: job.identity,
-          status: sel.value,
+          status,
           event_date: dateInput.value,
           note: noteInput.value.trim() || undefined,
         });
-        const newTracked = { status: sel.value, status_date: dateInput.value };
-        // Update status cell in place
-        tdStatus.replaceChildren();
         const badge = document.createElement('span');
-        badge.className = `js-status js-status-${newTracked.status}`;
-        badge.textContent = newTracked.status;
+        badge.className = `js-status js-status-${status}`;
+        badge.textContent = status;
         const when = document.createElement('span');
         when.className = 'rt-since';
-        when.textContent = fmtDay(newTracked.status_date);
-        tdStatus.append(badge, when);
-        // Reset form
+        when.textContent = fmtDay(dateInput.value);
+        tdStatus.replaceChildren(badge, when);
         sel.value = '';
         placeholder.textContent = 'Change…';
         placeholder.selected = true;
         dateInput.value = todayStr();
         noteInput.value = '';
-        saveBtn.disabled = true;
         msg.textContent = '✓';
         setTimeout(() => { msg.textContent = ''; }, 1800);
       } catch (err) {
         msg.textContent = err.message;
-        saveBtn.disabled = false;
+        sel.value = '';
+        placeholder.selected = true;
+      } finally {
+        sel.disabled = false;
       }
     });
 
