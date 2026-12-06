@@ -10,6 +10,7 @@ Resume folders already imported are updated silently; no duplicates are created.
 """
 
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))
@@ -25,6 +26,7 @@ def database_path() -> Path:
 
 
 def main():
+    sys.stdout.reconfigure(encoding="utf-8")  # Windows consoles default to cp1252
     resumes_root = Path(__file__).parent.parent / "agent" / "resumes"
     if not resumes_root.exists():
         sys.exit(f"Resumes directory not found: {resumes_root}")
@@ -40,9 +42,11 @@ def main():
             "SELECT title,company FROM jobs WHERE identity=?", (job_identity(job),)
         ).fetchone()
         if existing and existing["title"]:
-            job.title = role = existing["title"]
+            role = existing["title"]
+            job = replace(job, title=role)
             if existing["company"]:
-                job.company = company = existing["company"]
+                company = existing["company"]
+                job = replace(job, company=company)
         _, is_new = db.save_job(job)
         label = "added" if is_new else "updated"
         print(f"[{label}] {company or '(unknown company)'} — {role}")
