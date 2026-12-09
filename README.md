@@ -84,9 +84,9 @@ duplicate managed processes. If startup fails, newly started services are stoppe
 Logs and private process-control files live in Git-ignored `.local/studio/`.
 
 Job Hub needs no separate server; the UI and bot invoke it on demand. PDF export and application
-browsers are also started only when needed. Starting Telegram enables its configured digest schedule and the Indeed watch
+browsers are also started only when needed. Starting Telegram enables its configured digest schedule and the Indeed and LinkedIn watch
 (every 10 minutes, no Serper credits; `WATCH_ENABLED=false` turns it off; see
-[telegram/README.md](telegram/README.md#indeed-watch)), and may run a missed digest within its catch-up window; this can spend Serper credits.
+[telegram/README.md](telegram/README.md#job-board-watch)), and may run a missed digest within its catch-up window; this can spend Serper credits.
 Startup waits for that catch-up to finish, which can take several minutes; logs show its progress.
 `make off` stops the managed UI and bot, not a shared OpenCode service or your OpenCode editor session.
 It never deletes inventory, resumes, PDFs, profiles, databases, or application-attempt records.

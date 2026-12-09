@@ -233,8 +233,8 @@ Get-Content draft.md | node cv-preview/bin/cv-fit.js --stdin --json
 
 Exit code **0** means one page, **2** means it renders but is longer, **1** means invalid arguments or failure. `--json` prints `fits`, `pages`, `overflowMm` (negative when there is free space), `overflowPercent`, `overflowLines` (body lines to cut), `freeLines`, `words` and per-section `sections` sizes. Accepts `--style`, `--spacing` and `--browser` like the PDF export. Results depend on the installed browser and fonts.
 
-## Indeed funnel
+## Job board funnel
 
-The Job search tab opens with a flow diagram of every saved Indeed posting and the filters that trim it: senior or graded titles, postings that ask for more than 2 years or state no level, and titles that are not software, DevOps or AI work. The last block is the matches the Telegram watch sends. Pick Past 24 hours, Past 7 days or All saved; the diagram refreshes every 10 seconds while the tab is open and right after a search. Click a block to list its postings, or open Table view for the numbers.
+The Job search tab opens with a flow diagram of every saved Indeed and LinkedIn posting and the filters that trim it: senior or graded titles, postings that ask for more than 2 years or state no level, and titles that are not software, DevOps or AI work. The last block is the matches the Telegram watch sends. Pick Past 24 hours, Past 7 days or All saved; the diagram refreshes every 10 seconds while the tab is open and right after a search. Click a block to list its postings, or open Table view for the numbers.
 
 The counts come from `GET /__cv-preview/jobs/funnel?hours=` (read-only, no network access): Job Hub classifies each saved posting with the same rule the watch uses (`job-hub/src/job_hub/boards.py`), so old postings are counted by the current rule without changing the database.

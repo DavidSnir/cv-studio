@@ -584,6 +584,13 @@ def test_funnel_counts_which_filter_removes_each_saved_posting(database, monkeyp
     assert dispatch("funnel", {"hours": 0}, settings)["total"] == 8
     assert dispatch("funnel", {"source": "linkedin"}, settings)["total"] == 0
 
+    rows[:] = [("9", "Junior DevOps Engineer", "")]
+    dispatch("boards", {**payload, "sites": ["linkedin"]}, settings)
+    both = dispatch("funnel", {"hours": 24}, settings)
+    assert both["total"] == 9
+    assert {job["source"] for job in both["samples"]["match"]} == {"indeed", "linkedin"}
+    assert dispatch("funnel", {"source": "indeed"}, settings)["total"] == 8
+
 
 def test_funnel_without_a_database_is_empty_and_rejects_bad_options(tmp_path):
     settings = Settings(database=tmp_path / "uncreated.sqlite3")

@@ -19,6 +19,7 @@ const fileKeys = new Set([
   'JOB_KEYWORDS', 'JOB_COUNTRY', 'JOB_PAGES', 'JOB_MAX_REQUESTS',
   'DIGEST_TIMES', 'DIGEST_ENABLED', 'DIGEST_GRACE_MINUTES', 'DIGEST_EMPTY_NOTIFY',
   'WATCH_ENABLED', 'WATCH_KEYWORDS', 'WATCH_LOCATION', 'WATCH_INTERVAL_MINUTES', 'WATCH_HOURS', 'WATCH_RESULTS',
+  'WATCH_LINKEDIN_ENABLED', 'WATCH_LINKEDIN_KEYWORD', 'WATCH_LINKEDIN_INTERVAL_MINUTES',
   'OPENCODE_MODEL', 'OPENCODE_AGENT', 'AGENT_TIMEOUT_MINUTES',
   'TELEGRAM_DB_PATH',
 ]);
@@ -140,6 +141,9 @@ export function loadConfig({ directory = telegramDirectory, environment = readEn
   }
   const watchLocation = text(environment, 'WATCH_LOCATION', 'Israel').trim() || 'Israel';
 
+  const linkedinKeyword = text(environment, 'WATCH_LINKEDIN_KEYWORD', 'Junior').trim();
+  if (!linkedinKeyword || linkedinKeyword.length > 100) problems.push('WATCH_LINKEDIN_KEYWORD must contain 1–100 characters.');
+
   const dbPath = localPath(directory, text(environment, 'TELEGRAM_DB_PATH', '').trim() || '.local/telegram.sqlite3', 'TELEGRAM_DB_PATH', problems);
 
   const config = {
@@ -174,7 +178,11 @@ export function loadConfig({ directory = telegramDirectory, environment = readEn
       intervalMinutes: integer(environment, 'WATCH_INTERVAL_MINUTES', 10, 5, 1440, problems),
       hours: integer(environment, 'WATCH_HOURS', 24, 1, 720, problems),
       results: integer(environment, 'WATCH_RESULTS', 25, 1, 25, problems),
-      sites: ['indeed'],
+      linkedin: {
+        enabled: boolean(environment, 'WATCH_LINKEDIN_ENABLED', true, problems),
+        keyword: linkedinKeyword,
+        intervalMinutes: integer(environment, 'WATCH_LINKEDIN_INTERVAL_MINUTES', 60, 30, 1440, problems),
+      },
       maxPerRun: 24,
       failureNoticeAfter: 3,
     },

@@ -80,6 +80,8 @@ export function openStudio({ path: filePath = resolveStudioPath(), now = () => n
 
   /** One application per job; an existing row only gains a job identity or slug it was missing. */
   function ensureApplication({ job_identity = null, slug = null, company = null, role, created_at = stamp() }) {
+    // Telegram sends '' until the agent names a folder. Stored as text it would collide on the unique column.
+    slug ||= null;
     const slugged = slug ? get('SELECT * FROM applications WHERE slug=?', slug) : undefined;
     // A shared slug only means the same application when the two do not name different jobs.
     const found = (job_identity && get('SELECT * FROM applications WHERE job_identity=?', job_identity))

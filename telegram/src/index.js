@@ -155,6 +155,8 @@ async function main() {
   if (config.watch.enabled) {
     watchLoop.start();
     log(`Indeed watch: every ${config.watch.intervalMinutes} min for ${config.watch.keywords.join(', ')} (${config.watch.location}, past ${config.watch.hours} h).`);
+    const { linkedin } = config.watch;
+    if (linkedin.enabled) log(`LinkedIn watch: every ${linkedin.intervalMinutes} min for ${linkedin.keyword} (${config.watch.location}, past ${config.watch.hours} h).`);
   }
 
   let shuttingDown = false;

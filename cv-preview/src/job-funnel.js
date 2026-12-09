@@ -1,7 +1,7 @@
 import './job-funnel.css';
 import { jobsApi } from './jobs-api.js';
 
-// The Indeed funnel: every saved Indeed posting, and which filter removes each one.
+// The job board funnel: every saved Indeed and LinkedIn posting, and which filter removes each one.
 // Counts come from Job Hub (job-hub/src/job_hub/boards.py funnel); this file only draws them.
 const svgNs = 'http://www.w3.org/2000/svg';
 const POLL_MS = 10_000;
@@ -20,6 +20,7 @@ const STEPS = [
   { keep: 'Matches', drops: [['off_topic', 'Not software, DevOps or AI work']] },
 ];
 const NAMES = Object.fromEntries(STEPS.flatMap((step) => step.drops));
+const SITE_NAMES = { indeed: 'Indeed', linkedin: 'LinkedIn' };
 const WINDOWS = [[24, 'Past 24 hours'], [168, 'Past 7 days'], [0, 'All saved']];
 
 const html = (tag, text, className) => {
@@ -67,7 +68,7 @@ export function layout(counts, total) {
     left -= step.drops.reduce((sum, [stage]) => sum + counts[stage], 0);
     remaining[index + 1] = left;
   });
-  nodes.push({ id: 'main0', x: COLUMNS[0], y: TOP, h: kept[0], count: total, name: 'Found on Indeed', kind: 'main' });
+  nodes.push({ id: 'main0', x: COLUMNS[0], y: TOP, h: kept[0], count: total, name: 'Found on job boards', kind: 'main' });
   let bottom = TOP + kept[0];
   STEPS.forEach((step, index) => {
     const from = COLUMNS[index] + NODE_W;
@@ -127,7 +128,7 @@ export function initJobFunnel() {
 
   function ensureCanvas() {
     if (root) return;
-    root = svg('svg', { viewBox: `0 0 ${WIDTH} 320`, role: 'img', 'aria-label': 'Flow of Indeed postings through the filters', class: 'jf-svg' }, chart);
+    root = svg('svg', { viewBox: `0 0 ${WIDTH} 320`, role: 'img', 'aria-label': 'Flow of job board postings through the filters', class: 'jf-svg' }, chart);
     flows = svg('g', { class: 'jf-flows' }, root);
     blocks = svg('g', { class: 'jf-nodes' }, root);
     labels = svg('g', { class: 'jf-labels' }, root);
@@ -174,7 +175,7 @@ export function initJobFunnel() {
       const entry = html('li');
       const title = html('span', item.title, 'jf-title');
       title.dir = 'auto';
-      entry.append(title, html('small', [item.company, item.experience && `asks ${item.experience}`, selected === 'match' && !item.junior && 'level not stated'].filter(Boolean).join(' · ')));
+      entry.append(title, html('small', [item.company, SITE_NAMES[item.source], item.experience && `asks ${item.experience}`, selected === 'match' && !item.junior && 'level not stated'].filter(Boolean).join(' · ')));
       const href = safeLink(item.job_url);
       if (href) {
         const link = html('a', 'Open posting');
@@ -254,7 +255,7 @@ export function initJobFunnel() {
 
   function drawTable() {
     table.replaceChildren();
-    const rows = [['Found on Indeed', data.total], ...STEPS.flatMap((step) => step.drops.map(([stage, name]) => [`Removed: ${name}`, data.counts[stage]])), ['Matches', data.counts.match]];
+    const rows = [['Found on job boards', data.total], ...STEPS.flatMap((step) => step.drops.map(([stage, name]) => [`Removed: ${name}`, data.counts[stage]])), ['Matches', data.counts.match]];
     for (const [name, count] of rows) {
       const row = html('tr');
       row.append(html('td', name), html('td', String(count)), html('td', percent(count, data.total)));

@@ -27,3 +27,10 @@ a host allow-list. It was written without JobSpy. The user asked to add Indeed a
 - Results share the saved-jobs database, labelled by source. Applying through CV Studio stays
   Comeet-only.
 - The same job found on two sites is saved twice; titles are never merged.
+
+## Update (2026-12-07, user decision)
+
+The Telegram watch searches both sites without a button press: Indeed every 10 minutes by default,
+LinkedIn once an hour with the single search "Junior" over the past 24 hours. This replaces the "Web
+UI only" and "only when the user presses the button" points above; no login, proxies or retries still
+apply. LinkedIn answered `429` to a test on this date.

@@ -357,9 +357,10 @@ FUNNEL_STAGES = ("senior", "graded", "years", "degree", "off_topic", "match")
 FUNNEL_SAMPLE = 40
 
 
-def funnel(database, source="indeed", hours=24):
+def funnel(database, source=None, hours=24):
     """How many saved postings each filter removes, counted from what is stored now.
 
+    source limits the count to one board; None counts Indeed and LinkedIn together.
     hours limits the count to postings last seen that recently; 0 counts everything saved.
     """
     since = (datetime.now(UTC) - timedelta(hours=hours)).isoformat() if hours else ""
@@ -367,7 +368,8 @@ def funnel(database, source="indeed", hours=24):
     samples = {stage: [] for stage in FUNNEL_STAGES}
     newest = None
     total = 0
-    for row in database.jobs(source=source):
+    rows = [row for site in ([source] if source else SITES) for row in database.jobs(source=site)]
+    for row in sorted(rows, key=lambda row: row["last_seen"], reverse=True):
         if row["last_seen"] < since:
             continue
         total += 1
@@ -378,6 +380,7 @@ def funnel(database, source="indeed", hours=24):
             samples[stage].append(
                 {
                     "identity": row["identity"],
+                    "source": row["source"],
                     "title": row["title"],
                     "company": row["company"],
                     "experience": experience_label(row["description"]),

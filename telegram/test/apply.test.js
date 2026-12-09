@@ -466,7 +466,7 @@ test('submit maps every service outcome to a safe application state', async (t) 
     assert.deepEqual(calls[0].payload.answers, { first: 'Dana', news: false });
     assert.equal(calls[0].payload.id, 'session-1');
     assert.equal(calls[0].payload.submission_approved, true);
-    assert.equal(calls[0].payload.pdf.name, 'Dana Resume (v1).pdf');
+    assert.match(calls[0].payload.pdf.name, /^Dana Levi( - .+)?\.pdf$/);
     assert.match(calls[0].payload.pdf.base64, /^JVBERi0/);
   }
 

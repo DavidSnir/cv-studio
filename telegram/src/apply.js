@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
-import { basename } from 'node:path';
+import { pdfName } from './resume.js';
 import { comeetPosting } from '../../cv-preview/server/comeet-form.js';
 import { inlineText } from './format.js';
 import { profileComplete, profileFields } from './profile.js';
@@ -104,12 +104,6 @@ export function verifyApproval(app, { version, hash }) {
   return { ok: true };
 }
 
-function safePdfName(value) {
-  const name = basename(String(value || 'resume.pdf'));
-  if (!/^[\p{L}\p{N} _().-]+\.pdf$/iu.test(name)) return 'resume.pdf';
-  return name.slice(0, 150);
-}
-
 export function createApplyService({
   applicationService, readProfile, logger = console,
 }) {
@@ -183,7 +177,7 @@ export function createApplyService({
       const result = await applicationService.run('submit', {
         id: sessionId,
         answers: resolved.answers,
-        pdf: { name: safePdfName(basename(pdfPath)), base64: buffer.toString('base64') },
+        pdf: { name: pdfName({ profile, company: app.company, title: app.title }), base64: buffer.toString('base64') },
         submission_approved: true,
       });
       const state = result.session?.state;

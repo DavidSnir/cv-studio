@@ -179,6 +179,21 @@ export async function exportPdf({
   }
 }
 
-export function pdfName(slug, version) {
-  return `${slug}-v${version}.pdf`;
+/**
+ * The file name the recipient sees: "<person> - <company> - <role>.pdf", without the version.
+ * The file on disk keeps its versioned name. Unknown parts and stand-ins are left out.
+ */
+export function pdfName({ profile, company, title } = {}) {
+  const clean = (value) => {
+    const text = String(value ?? '')
+      .normalize('NFC')
+      .replace(/['’]/g, '')
+      .replace(/[^\p{L}\p{N} _().-]+/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return /^(unknown( company)?|unspecified role|resume)$/i.test(text) ? '' : text;
+  };
+  const person = [profile?.firstName, profile?.lastName].filter(Boolean).join(' ');
+  const name = [person, company, title].map(clean).filter(Boolean).join(' - ').slice(0, 146).trim();
+  return `${name || 'resume'}.pdf`;
 }

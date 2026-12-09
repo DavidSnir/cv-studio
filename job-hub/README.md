@@ -21,7 +21,7 @@ still performs no uploads or submissions and provides no employer-side status.
 ## Indeed and LinkedIn
 
 CV Preview's **Search boards** uses [JobSpy](https://github.com/speedyapply/JobSpy) through
-`boards.py`; there is no CLI command and no Telegram search for it. It needs no key and saves into the
+`boards.py`; there is no CLI command. The Telegram bot's [job board watch](../telegram/README.md#job-board-watch) runs the same search on a schedule. It needs no key and saves into the
 same database with source `indeed` or `linkedin`. Both sites' terms prohibit automated access, and the
 Comeet crawler's robots.txt, host and request-budget rules below do **not** apply to it; see
 [ADR 005](../docs/adr/005-jobspy-boards.md).

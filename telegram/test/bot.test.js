@@ -650,7 +650,7 @@ test('/new command starts a draft from pasted requirements without a saved job',
     'Requirements: Python, ROS, Linux.',
   ].join('\n');
   await h.update({ text: requirements });
-  await waitFor(() => h.store.applications().length > 0 && h.store.applications()[0].state === 'pdf_ready');
+  await waitFor(() => h.documents().length === 1);
 
   const app = h.store.applications()[0];
   assert.match(app.company, /Robotics/);

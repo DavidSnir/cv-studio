@@ -89,7 +89,7 @@ The uninstall script stops the task and unregisters it. Stopping the task ends t
 
 ## Drafting and PDF approval
 
-A draft creates `agent/resumes/<slug>/v<N>/resume.md` and `gaps.md` through the `cv-studio-run` workflow. The agent names and creates the folder itself (English, lowercase, hyphenated, translating Hebrew names); the bot never creates or names it, and reads the folder it wrote from disk after the turn. The bot exports `agent/exports/<slug>-v<N>.pdf` with the shared CV Preview CLI and records its SHA-256 hash.
+A draft creates `agent/resumes/<slug>/v<N>/resume.md` and `gaps.md` through the `cv-studio-run` workflow. The agent names and creates the folder itself (English, lowercase, hyphenated, translating Hebrew names); the bot never creates or names it, and reads the folder it wrote from disk after the turn. The bot exports `agent/exports/<slug>-v<N>.pdf` with the shared CV Preview CLI and records its SHA-256 hash. The file you receive in Telegram (and the one submitted to Comeet) is named `<your name> - <company> - <role>.pdf`, without the version, using the name from the application profile (`/setup`).
 
 If a completed agent turn asks for clarification without completing both files, the bot waits for your natural reply in the same session and version. After `/stop`, a timeout, or a failed turn, your next draft or chat retry uses a new version and preserves partial files. The agent deadline includes the initial prompt request, completion wait, and final-message reads; requests are cancelled and the session is interrupted on timeout.
 
@@ -173,9 +173,11 @@ Get-ChildItem src -Filter *.js | ForEach-Object { node --check $_.FullName }
 
 A passing test suite does not prove live Comeet compatibility, employer acceptance, CAPTCHA behavior, Telegram delivery, or ATS suitability. Keep the visible browser available and verify uncertain submissions with the employer.
 
-## Indeed watch
+## Job board watch
 
-On by default, so `make on` starts it with the bot; set `WATCH_ENABLED=false` in `telegram/.env` to turn it off. It checks Indeed (through JobSpy, see `docs/adr/005-jobspy-boards.md`) every `WATCH_INTERVAL_MINUTES` (default 10, minimum 5) and message only postings not sent before. It makes no Serper requests, uses no login or proxy, and does not touch LinkedIn, which blocked a test search.
+On by default, so `make on` starts it with the bot; set `WATCH_ENABLED=false` in `telegram/.env` to turn it off. It checks Indeed (through JobSpy, see `docs/adr/005-jobspy-boards.md`) every `WATCH_INTERVAL_MINUTES` (default 10, minimum 5) and message only postings not sent before. It makes no Serper requests and uses no login or proxy.
+
+- **LinkedIn:** on by default (`WATCH_LINKEDIN_ENABLED`). It runs one search, `WATCH_LINKEDIN_KEYWORD` (default `Junior`, sent as written), every `WATCH_LINKEDIN_INTERVAL_MINUTES` (default 60, minimum 30), with the same location, window and result limit as Indeed. It has its own first check and failure notice, so a LinkedIn block does not hold back Indeed. LinkedIn often answers `429` (blocked). The same job on both sites is sent once for each.
 
 - **Keywords:** `WATCH_KEYWORDS` is a comma-separated list (default `junior software engineer, junior DevOps, junior AI, מפתח תוכנה, מהנדס תוכנה, דבאופס, בינה מלאכותית`). Indeed Israel returns nothing for queries containing "junior", so each search drops that word. A posting is sent only if Job Hub marks it relevant (Junior and its title on topic; the rule lives in `job-hub/src/job_hub/boards.py`) (software, developer, programmer, DevOps, SRE, backend, frontend, full stack, AI, ML, LLM, data engineer or scientist, or the Hebrew מפתח, תכניתן, דבאופס; QA, SAP and other testing roles are excluded). Junior means the title says junior, entry level, graduate or intern, or the description says entry level, new grad or no experience required, or every experience figure in it is 2 years or less. A posting that names no level and no years is not junior, a title with a senior, lead, manager or similar word never is, and neither is a graded title ending in II, III or IV.
 - **Window:** `WATCH_HOURS` (default 24) limits postings by age, `WATCH_RESULTS` (default 25, maximum) per keyword, `WATCH_LOCATION` defaults to Israel.

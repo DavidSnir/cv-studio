@@ -53,7 +53,16 @@ test('nextVersion and versionPaths stay inside the agent resume tree', async (t)
     gaps: join(agentDir, 'resumes', slug, 'v4', 'gaps.md'),
     pdf: join(agentDir, 'exports', `${slug}-v4.pdf`),
   });
-  assert.equal(pdfName(slug, 4), 'acme-devops-v4.pdf');
+});
+
+test('pdfName is ready to forward: person, company and role, no version', () => {
+  const profile = { firstName: 'Dana', lastName: 'Levi' };
+  assert.equal(pdfName({ profile, company: 'Acme', title: 'DevOps Engineer' }), 'Dana Levi - Acme - DevOps Engineer.pdf');
+  assert.equal(pdfName({ profile, company: 'A/B: "Labs"', title: 'R&D / Platform' }), 'Dana Levi - A B Labs - R D Platform.pdf');
+  assert.equal(pdfName({ profile, company: 'Unknown company', title: 'Unspecified role' }), 'Dana Levi.pdf');
+  assert.equal(pdfName({ company: 'Acme', title: 'DevOps' }), 'Acme - DevOps.pdf');
+  assert.equal(pdfName(), 'resume.pdf');
+  assert.ok(pdfName({ profile, company: 'a'.repeat(200) }).length <= 150);
 });
 
 test('verifyArtifacts rejects missing, empty, and stale files', async (t) => {

@@ -14,7 +14,7 @@ const watchConfig = {
   digest: { batchSize: 2, batchCharacters: 1000, throttleMs: 0 },
   watch: {
     keywords: ['junior software engineer', 'junior DevOps'], location: 'Israel', hours: 24, results: 25,
-    sites: ['indeed'], intervalMinutes: 10, maxPerRun: 3, failureNoticeAfter: 2,
+    intervalMinutes: 10, maxPerRun: 3, failureNoticeAfter: 2,
   },
 };
 
@@ -170,6 +170,47 @@ test('a failed first check does not record a baseline', async (t) => {
   assert.equal(notes.length, 0);
 });
 
+test('LinkedIn joins a running Indeed watch with its own interval, baseline and failures', async (t) => {
+  const store = await openTemporaryStore(t);
+  store.setSetting('watch_baseline', 'done');
+  const [indeedJob, oldLinked, newLinked] = ['a', 'b', 'c'].map((c) => identity(c));
+  let clock = 1_000_000_000;
+  let linked = [oldLinked];
+  let blockLinkedIn = false;
+  const hub = fakeHub(({ sites: [site] }) => {
+    if (site === 'indeed') return found(job(indeedJob, { source: 'indeed' }));
+    if (blockLinkedIn) return { summary: { sites: [{ site, found: 0, failed: true }] }, jobs: [] };
+    return found(...linked.map((id) => job(id, { source: 'linkedin' })));
+  });
+  const config = {
+    ...watchConfig,
+    watch: { ...watchConfig.watch, keywords: ['DevOps'], linkedin: { enabled: true, keyword: 'Junior', intervalMinutes: 60 } },
+  };
+  const { watch, sent, notes } = service(store, hub, { config, now: () => clock });
+
+  // The first LinkedIn check records its postings while Indeed keeps sending.
+  assert.equal((await watch.run()).delivered, 1);
+  assert.deepEqual(hub.calls[1], { keywords: 'Junior', location: 'Israel', sites: ['linkedin'], results: 25, hours: 24 });
+  assert.deepEqual(sent[0].ids, [indeedJob]);
+  assert.match(notes[0], /LinkedIn watch started: Junior in Israel, every 60 minutes\. 1 current posting recorded/);
+
+  linked = [oldLinked, newLinked];
+  clock += 59 * 60_000;
+  assert.equal((await watch.run()).delivered, 0);
+  assert.equal(hub.calls.filter((call) => call.sites[0] === 'linkedin').length, 1);
+  clock += 60_000;
+  assert.equal((await watch.run()).delivered, 1);
+  assert.deepEqual(sent[1].ids, [newLinked]);
+
+  blockLinkedIn = true;
+  for (let check = 0; check < 2; check += 1) {
+    clock += 60 * 60_000;
+    assert.equal((await watch.run()).status, 'partial');
+  }
+  assert.equal(notes.length, 2);
+  assert.match(notes[1], /LinkedIn watch has failed 2 checks in a row/);
+});
+
 test('the loop runs once per interval, never overlaps, and skips while paused', async () => {
   let runs = 0;
   let paused = false;
@@ -199,10 +240,11 @@ test('watch settings load with safe defaults and reject bad values', () => {
   assert.equal(defaults.enabled, true);
   assert.equal(loadConfig({ environment: { ...base, WATCH_ENABLED: 'false' } }).watch.enabled, false);
   assert.deepEqual(defaults.keywords, ['junior software engineer', 'junior DevOps', 'junior AI', 'מפתח תוכנה', 'מהנדס תוכנה', 'דבאופס', 'בינה מלאכותית']);
-  assert.deepEqual([defaults.intervalMinutes, defaults.hours, defaults.results, defaults.sites], [10, 24, 25, ['indeed']]);
+  assert.deepEqual([defaults.intervalMinutes, defaults.hours, defaults.results], [10, 24, 25]);
+  assert.deepEqual(defaults.linkedin, { enabled: true, keyword: 'Junior', intervalMinutes: 60 });
   const custom = loadConfig({ environment: { ...base, WATCH_ENABLED: 'yes', WATCH_KEYWORDS: 'a, b ,,c', WATCH_INTERVAL_MINUTES: '15' } }).watch;
   assert.deepEqual([custom.enabled, custom.keywords, custom.intervalMinutes], [true, ['a', 'b', 'c'], 15]);
-  for (const bad of [{ WATCH_INTERVAL_MINUTES: '1' }, { WATCH_RESULTS: '26' }, { WATCH_HOURS: '0' }, { WATCH_KEYWORDS: ' , ' }]) {
+  for (const bad of [{ WATCH_INTERVAL_MINUTES: '1' }, { WATCH_RESULTS: '26' }, { WATCH_HOURS: '0' }, { WATCH_KEYWORDS: ' , ' }, { WATCH_LINKEDIN_INTERVAL_MINUTES: '10' }, { WATCH_LINKEDIN_KEYWORD: ' ' }]) {
     assert.throws(() => loadConfig({ environment: { ...base, ...bad } }), /WATCH_/);
   }
 });

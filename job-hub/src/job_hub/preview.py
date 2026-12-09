@@ -105,7 +105,7 @@ def validate(operation, payload):
         if type(payload.get("page", 1)) is not int or not 1 <= payload.get("page", 1) <= 100_000:
             raise PreviewError(400, "invalid_page", "Choose a valid saved-results page.")
     if operation == "funnel":
-        if payload.get("source", "indeed") not in SITES:
+        if "source" in payload and payload["source"] not in SITES:
             raise PreviewError(400, "invalid_sites", "Choose Indeed or LinkedIn.")
         hours = payload.get("hours", 24)
         if type(hours) is not int or not 0 <= hours <= MAX_HOURS:
@@ -197,7 +197,7 @@ def dispatch(operation, payload, settings):
     if operation == "applications":
         return applications(settings)
     if operation == "funnel":
-        source, hours = payload.get("source", "indeed"), payload.get("hours", 24)
+        source, hours = payload.get("source"), payload.get("hours", 24)
         if not settings.database.exists():
             empty = dict.fromkeys(FUNNEL_STAGES, 0)
             return {

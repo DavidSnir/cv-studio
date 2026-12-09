@@ -1,13 +1,12 @@
 import { createReadStream } from 'node:fs';
-import { basename } from 'node:path';
 import { InlineKeyboard, InputFile } from 'grammy';
 import { frontMatter } from '../../../packages/core/apps/index.js';
 import { inlineText } from '../format.js';
-import { findWritten, pathExists, verifyArtifacts, versionPaths } from '../resume.js';
+import { findWritten, pathExists, pdfName, verifyArtifacts, versionPaths } from '../resume.js';
 import { approvalKeyboard, duration, terminalApplicationStates } from './views.js';
 
 /** One drafting turn at a time: run it, check the two files, export the PDF and ask for approval. */
-export function createTurns({ bot, chatId, config, store, agent, pdfExporter, logger, chat, run }) {
+export function createTurns({ bot, chatId, config, store, agent, profileLoader, pdfExporter, logger, chat, run }) {
   const { sendText, sendLong, edit } = chat;
 
   async function runTurn({ app, kind, prompt, request }) {
@@ -152,7 +151,10 @@ export function createTurns({ bot, chatId, config, store, agent, pdfExporter, lo
       'Approve & apply authorizes this PDF and the application submission.',
       'If a required custom question or consent cannot be answered safely, the bot stops and gives you the posting link.',
     ].join('\n');
-    await bot.api.sendDocument(chatId, new InputFile(createReadStream(app.pdf_path), basename(app.pdf_path)), {
+    // No usable profile only means the name is left out; the PDF is still sent.
+    const profile = await Promise.resolve().then(() => profileLoader(config.profilePath)).catch(() => null);
+    const filename = pdfName({ profile, company: app.company, title: app.title });
+    await bot.api.sendDocument(chatId, new InputFile(createReadStream(app.pdf_path), filename), {
       caption,
       reply_markup: keyboard,
     });

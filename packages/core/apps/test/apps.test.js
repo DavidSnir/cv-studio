@@ -161,3 +161,12 @@ test('a real company replaces the "unknown" a direct draft started with, never t
   app = studio.listApplications().find((a) => a.id === id);
   assert.equal(app.company, 'Abra');
 });
+
+test('several drafts without a folder name yet are all recorded', (t) => {
+  const studio = open(temp(t));
+  const row = { slug: '', title: 'resume', company: 'unknown', state: 'drafting_failed', created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z', version: 1 };
+  const first = recordTelegramApplication(studio, { ...row, job_identity: 'd'.repeat(64) });
+  const second = recordTelegramApplication(studio, { ...row, job_identity: 'e'.repeat(64) });
+  assert.notEqual(first, second);
+  assert.deepEqual(studio.listApplications().map((a) => a.slug), [null, null]);
+});

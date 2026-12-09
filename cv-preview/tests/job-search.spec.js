@@ -330,10 +330,10 @@ const funnelData = (overrides = {}) => {
     samples: { senior: [sample('Senior Fictional Engineer')], graded: [sample('Fictional Engineer III')],
       years: [sample('Fictional Developer', { experience: '4 years' })],
       off_topic: [sample('Junior Fictional Sales')],
-      match: [sample('Junior Fictional Developer', { experience: '1–2 years', junior: true }), sample('מפתח/ת Fictional', { job_url: 'javascript:alert(1)' })] } };
+      match: [sample('Junior Fictional Developer', { experience: '1–2 years', junior: true, source: 'linkedin' }), sample('מפתח/ת Fictional', { job_url: 'javascript:alert(1)' })] } };
 };
 
-test('the Indeed funnel shows what each filter removes, lists postings, and keeps a table view', async ({ page }) => {
+test('the job board funnel shows what each filter removes, lists postings, and keeps a table view', async ({ page }) => {
   const hub = await mockJobs(page);
   hub.handlers['/funnel'] = (route) => route.fulfill({ json: funnelData() });
   await page.goto('/');
@@ -344,7 +344,7 @@ test('the Indeed funnel shows what each filter removes, lists postings, and keep
   await page.locator('.jf-details summary').click();
   const rows = page.locator('#jf-table tbody tr');
   await expect(rows).toHaveCount(7);
-  await expect(rows.nth(0)).toContainText('Found on Indeed');
+  await expect(rows.nth(0)).toContainText('Found on job boards');
   await expect(rows.nth(1)).toContainText('Senior, lead or manager title');
   await expect(rows.nth(1)).toContainText('14');
   await expect(rows.nth(4)).toContainText('Requires a PhD');
@@ -354,6 +354,7 @@ test('the Indeed funnel shows what each filter removes, lists postings, and keep
   await expect(page.locator('#jf-list')).toContainText('Matches · 18');
   await expect(page.locator('#jf-list')).toContainText('level not stated');
   await expect(page.locator('#jf-list')).toContainText('asks 1–2 years');
+  await expect(page.locator('#jf-list')).toContainText('LinkedIn');
   await expect(page.locator('#jf-list a')).toHaveCount(1); // the javascript: link is never rendered
   await page.locator('#jf-chart .jf-node[aria-label^="Asks for more"]').hover();
   await expect(page.locator('#jf-tip')).toContainText('19');
@@ -363,7 +364,7 @@ test('the Indeed funnel shows what each filter removes, lists postings, and keep
   await expect.poll(() => hub.calls.some((call) => call.url.endsWith('/funnel?hours=0'))).toBe(true);
 });
 
-test('the Indeed funnel updates itself, flags new postings, and stops polling away from the tab', async ({ page }) => {
+test('the job board funnel updates itself, flags new postings, and stops polling away from the tab', async ({ page }) => {
   await page.clock.install();
   const hub = await mockJobs(page);
   let data = funnelData();
@@ -393,7 +394,7 @@ test('an empty or unavailable funnel says so instead of drawing', async ({ page 
   await expect(page.locator('#jf-live')).toHaveText('Offline');
 });
 
-test('the Indeed funnel treats counts an older or newer backend leaves out as zero, never NaN', async ({ page }) => {
+test('the job board funnel treats counts an older or newer backend leaves out as zero, never NaN', async ({ page }) => {
   const hub = await mockJobs(page);
   hub.handlers['/funnel'] = (route) => {
     const data = funnelData();
