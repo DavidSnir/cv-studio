@@ -4,6 +4,20 @@ A local resume workflow. Rich, linked career facts in a local memory database an
 
 The resume agent runs in OpenCode. An optional, separate [CV Preview app](cv-preview/README.md) provides a local Markdown editor, live HTML preview, and browser or command-line PDF export. An optional [Telegram bot](telegram/README.md) adds scheduled job digests, interactive browsing, resume drafting through OpenCode, and reviewed Comeet applications.
 
+## Screenshots
+
+Every screenshot uses synthetic data only: a fictional candidate and invented companies. Regenerate them with `node scripts/capture-screenshots.mjs` from a fresh clone (it refuses to run next to real resumes).
+
+| CV editor | Inventory graph |
+| --- | --- |
+| ![CV editor with live preview](docs/screenshots/cv-editor.png) | ![Career memory as a connected graph](docs/screenshots/inventory-graph.png) |
+
+| Job board funnel | Saved jobs |
+| --- | --- |
+| ![Job board funnel](docs/screenshots/job-search-funnel.png) | ![Saved jobs list](docs/screenshots/job-search-saved.png) |
+
+![My resumes tracker](docs/screenshots/my-resumes.png)
+
 ## Two workspaces
 
 - **Develop here:** Root `AGENTS.md` routes development tasks. Use OpenCode (`.opencode/skills/cv-studio-dev/`) or Claude Code (`.claude/commands/cv-studio-dev.md`, invoke with `/cv-studio-dev`). See [CV Preview setup and checks](cv-preview/README.md) for application development.
